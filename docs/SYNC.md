@@ -9,7 +9,7 @@
 {
   "app": "ReadToSpeakAI",
   "version": 3,
-  "appVersion": "1.2.0",
+  "appVersion": "1.3.0",
   "exportedAt": "2027-01-01T10:00:00Z",
   "currentLevel": "B1",
   "totalUnits": 84,

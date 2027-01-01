@@ -266,7 +266,7 @@ final class ProgressStore: ObservableObject {
         streakDays.insert(Self.dayString(Date()))
     }
 
-    nonisolated static func dayString(_ date: Date) -> String {
+    static func dayString(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -345,7 +345,7 @@ final class ProgressStore: ObservableObject {
         let payload: [String: Any] = [
             "app": "ReadToSpeakAI",
             "version": 3,
-            "appVersion": "1.2.0",
+            "appVersion": "1.3.0",
             "exportedAt": ISO8601DateFormatter().string(from: Date()),
             "personalWords": personalWords.map { word in
                 (try? JSONSerialization.jsonObject(

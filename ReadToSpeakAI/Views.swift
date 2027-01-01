@@ -5,7 +5,7 @@ struct RootView: View {
     var body: some View {
         TabView {
             TodayView()
-                .tabItem { Label("اليوم", systemImage: "sun.max.fill") }
+                .tabItem { Label("اليوم", systemImage: "house.fill") }
             PathView()
                 .tabItem { Label("المسار", systemImage: "map.fill") }
             PronunciationView()
@@ -40,46 +40,72 @@ struct TodayView: View {
                 .padding(16)
             }
             .appBackground()
-            .navigationTitle("Read to Speak AI")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("اليوم")
+            .brandToolbar("اليوم")
         }
     }
 
     private var header: some View {
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("تعلم الإنجليزية بالقراءة بصوت عالٍ")
-                    .font(.title2.bold()).foregroundStyle(Theme.navy)
-                Text("هذا التطبيق للبالغين الذين يتعلمون الإنجليزية من مستوى A2 إلى C2: في كل وحدة تستمع إلى نص قصير، تقرأه بصوت عالٍ وتسجّل قراءتك، ثم يقارن التطبيق كلماتك بالنص ويوضح لك ما يحتاج إلى تدريب.")
-                    .font(.subheadline).foregroundStyle(Theme.ink)
-                PhotoView(name: "HeroReading",
-                          accessibilityLabel: "متعلم يقرأ كتابًا بصوت عالٍ ويسجّل صوته بالهاتف")
-                Text("\(Content.units.count) وحدة في 7 مستويات، 12 وحدة في كل مستوى. كل وحدة ست خطوات: استماع، تقليد كالظل، قراءة بصوت عالٍ، كلمات نشطة، تحدّث، مراجعة.")
-                    .font(.caption).foregroundStyle(Theme.muted)
+        VStack(alignment: .leading, spacing: Theme.Space.inner) {
+            VStack(alignment: .leading, spacing: Theme.Space.inner) {
+                HStack(spacing: Theme.Space.inner) {
+                    LogoMark(size: 46)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Read to Speak AI")
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(.white)
+                            .environment(\.layoutDirection, .leftToRight)
+                        Text("تعلّم الإنجليزية بالقراءة بصوت عالٍ")
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.85))
+                    }
+                    Spacer(minLength: 0)
+                }
+                Text("للبالغين الذين يتعلمون الإنجليزية من مستوى A2 إلى C2: في كل وحدة تستمع إلى نص قصير، تقرأه بصوت عالٍ وتسجّل قراءتك، ثم يقارن التطبيق كلماتك بالنص ويوضح لك ما يحتاج إلى تدريب.")
+                    .font(.subheadline)
+                    .foregroundStyle(.white)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(Theme.Space.card)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.primary)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            PhotoView(name: "HeroReading",
+                      accessibilityLabel: "متعلم يقرأ كتابًا بصوت عالٍ ويسجّل صوته بالهاتف")
+            HStack(spacing: Theme.Space.row) {
+                factText("\(Content.units.count)", "وحدة")
+                Spacer()
+                factText("7", "مستويات A2–C2")
+                Spacer()
+                factText("6", "خطوات في كل وحدة")
+            }
+            .padding(.horizontal, 4)
+        }
+    }
+
+    private func factText(_ number: String, _ label: String) -> some View {
+        HStack(spacing: 4) {
+            Text(number).font(.subheadline.weight(.bold)).foregroundStyle(Theme.primary)
+            Text(label).font(.caption).foregroundStyle(Theme.muted)
         }
     }
 
     private var levelPicker: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("مستواك الحالي").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "مستواك الحالي", symbol: "target")
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(CEFRLevel.allCases) { level in
-                            Button {
+                            ChoiceChip(title: level.rawValue,
+                                       selected: store.currentLevel == level) {
                                 store.currentLevel = level
-                            } label: {
-                                Text(level.rawValue)
-                                    .font(.subheadline.bold())
-                                    .padding(.horizontal, 12).padding(.vertical, 8)
-                                    .foregroundStyle(store.currentLevel == level ? .white : Theme.navy)
-                                    .background(store.currentLevel == level ? Theme.navy : Theme.surfaceMuted.opacity(0.6))
-                                    .clipShape(Capsule())
                             }
                             .environment(\.layoutDirection, .leftToRight)
                         }
                     }
+                    .padding(.vertical, 4)
                 }
                 Text("\(store.currentLevel.titleAR) — \(store.currentLevel.goalAR)")
                     .font(.subheadline).foregroundStyle(Theme.muted)
@@ -92,17 +118,16 @@ struct TodayView: View {
         let progress = store.progress(for: unit)
         return Card {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("وحدة اليوم").font(.headline).foregroundStyle(Theme.navy)
-                    Spacer()
+                HStack(alignment: .top) {
+                    SectionHeader(title: "وحدة اليوم", symbol: "book.fill")
                     LevelBadge(level: unit.level)
                 }
-                EnglishText(text: unit.titleEN, font: .title3.bold(), color: Theme.navy)
+                EnglishText(text: unit.titleEN, font: .title3.bold(), color: Theme.primary)
                 Text(unit.titleAR).font(.subheadline).foregroundStyle(Theme.muted)
                 HStack(spacing: 8) {
                     ForEach(0..<6, id: \.self) { step in
                         Capsule()
-                            .fill(progress.completedSteps.contains(step) ? Theme.navy : Theme.surfaceMuted)
+                            .fill(progress.completedSteps.contains(step) ? Theme.primary : Theme.surfaceMuted)
                             .frame(height: 7)
                     }
                 }
@@ -111,14 +136,11 @@ struct TodayView: View {
                 NavigationLink {
                     UnitView(unit: unit)
                 } label: {
-                    HStack {
-                        Image(systemName: "play.fill")
-                        Text(progress.completedSteps.isEmpty ? "ابدأ الوحدة" : "تابع الوحدة").font(.headline)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .foregroundStyle(.white).background(Theme.navy)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    PrimaryLinkLabel(
+                        title: progress.completedSteps.isEmpty ? "ابدأ الوحدة" : "تابع الوحدة",
+                        symbol: "play.fill")
                 }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -127,8 +149,8 @@ struct TodayView: View {
     private var wordsCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Label("كلماتي — قاعدة كلماتك الشخصية", systemImage: "text.book.closed.fill")
-                    .font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "كلماتي — قاعدة كلماتك الشخصية",
+                              symbol: "text.book.closed.fill")
                 Text(store.personalWords.isEmpty
                      ? "اضغط أي كلمة في جملة درس، أو اسأل «الكلمة دي معناها إيه؟» وستُحفظ الكلمة هنا بمعناها ونطقها وسياقها وتاريخها ومستواها، مع بطاقات مراجعة متباعدة واختبار حفظ."
                      : "عندك \(store.personalWords.count) كلمة محفوظة، منها \(store.duePersonalWords.count) مستحقة للمراجعة اليوم و\(store.pendingPersonalWords.count) بانتظار المعنى. تحت كل جملة تدريب معناها بالعربي، واضغط أي كلمة لحفظها.")
@@ -136,14 +158,10 @@ struct TodayView: View {
                 NavigationLink {
                     WordsView()
                 } label: {
-                    HStack {
-                        Image(systemName: "text.book.closed.fill")
-                        Text("افتح كلماتي واسأل عن كلمة").font(.headline)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .foregroundStyle(.white).background(Theme.navy)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    SecondaryLinkLabel(title: "افتح كلماتي واسأل عن كلمة",
+                                       symbol: "text.book.closed.fill")
                 }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -151,26 +169,38 @@ struct TodayView: View {
     private var dueReviewCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                Label("مراجعة متباعدة مستحقة اليوم", systemImage: "calendar.badge.clock")
-                    .font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "مراجعة متباعدة مستحقة اليوم",
+                              symbol: "calendar.badge.clock")
                 if store.dueReviewWords.isEmpty {
-                    Text("لا كلمات مستحقة اليوم. كل كلمة تتعلمها تُجدول تلقائيًا بعد يوم، ثم ٣، ثم ٧، ثم ١٤، ثم ٣٠ يومًا.")
-                        .font(.subheadline).foregroundStyle(Theme.muted)
+                    EmptyStateView(
+                        symbol: "calendar.badge.checkmark",
+                        title: "لا مراجعة مستحقة اليوم",
+                        message: "كل كلمة تتعلمها تُجدول تلقائيًا بعد يوم، ثم 3، ثم 7، ثم 14، ثم 30 يومًا.")
                 } else {
                     Text("راجع هذه الكلمات بصوت عالٍ وضع كلًا منها في جملة من عندك:")
                         .font(.subheadline).foregroundStyle(Theme.muted)
                     ForEach(store.dueReviewWords.prefix(10), id: \.self) { word in
-                        HStack {
-                            Button { speech.speakSlowly(word) } label: {
-                                Image(systemName: "speaker.wave.2.fill")
-                                    .foregroundStyle(Theme.navy)
+                        HStack(spacing: Theme.Space.row) {
+                            IconButton(symbol: "speaker.wave.2.fill",
+                                       label: "انطق \(word)") {
+                                speech.speakSlowly(word)
                             }
                             WordChipButton(word: word, context: WordContext.make(
                                 sentenceEN: "", level: store.currentLevel,
                                 sourceTitle: "مراجعة متباعدة مستحقة"))
                             Spacer()
-                            Button("راجعتها ✓") { store.advanceMastery(word: word) }
-                                .font(.caption.bold()).foregroundStyle(Theme.success)
+                            Button {
+                                store.advanceMastery(word: word)
+                            } label: {
+                                Label("راجعتها", systemImage: "checkmark")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(Theme.success)
+                                    .padding(.horizontal, Theme.Space.inner)
+                                    .frame(minHeight: 40)
+                                    .background(Theme.successSurface)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -181,8 +211,8 @@ struct TodayView: View {
     private var levelTestCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Label("اختبار انتقال المستوى", systemImage: "checkmark.circle.fill")
-                    .font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "اختبار انتقال المستوى",
+                              symbol: "checkmark.circle.fill")
                 Text(store.readyForNextLevel(store.currentLevel)
                      ? "أكملت معظم وحدات \(store.currentLevel.rawValue) بدقة جيدة — جرّب اختبار الانتقال الآن."
                      : "عند إكمال ٨٠٪ من وحدات مستواك بمتوسط دقة ٨٠٪ فأكثر، خذ اختبار الانتقال: قراءة مسجلة + فهم + كتابة.")
@@ -190,14 +220,10 @@ struct TodayView: View {
                 NavigationLink {
                     LevelTestView(level: store.currentLevel)
                 } label: {
-                    HStack {
-                        Image(systemName: "doc.text.magnifyingglass")
-                        Text("اختبار \(store.currentLevel.rawValue)").font(.headline)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .foregroundStyle(.white).background(Theme.navy)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    SecondaryLinkLabel(title: "اختبار \(store.currentLevel.rawValue)",
+                                       symbol: "doc.text.magnifyingglass")
                 }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -208,8 +234,8 @@ struct TodayView: View {
         let drill = drills[day % drills.count]
         return Card {
             VStack(alignment: .leading, spacing: 12) {
-                Label("تمرين نطق اليوم: \(drill.kind.rawValue)", systemImage: drill.kind.symbol)
-                    .font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "تمرين نطق اليوم: \(drill.kind.rawValue)",
+                              symbol: drill.kind.symbol)
                 SentenceBlock(
                     sentence: drill.promptEN,
                     meaningAR: SentenceMeanings.drills[drill.id],
@@ -227,13 +253,13 @@ struct TodayView: View {
     private var methodCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                Text("طريقة كل وحدة").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "طريقة كل وحدة", symbol: "list.number")
                 ForEach(UnitStep.allCases, id: \.rawValue) { step in
                     HStack(spacing: 12) {
                         Text("\(step.rawValue + 1)")
                             .font(.caption.bold()).foregroundStyle(.white)
                             .frame(width: 24, height: 24)
-                            .background(Theme.navy).clipShape(Circle())
+                            .background(Theme.primary).clipShape(Circle())
                         Text(step.titleAR).font(.subheadline)
                         Spacer()
                         Text(step.titleEN).font(.caption).foregroundStyle(Theme.muted)
@@ -289,7 +315,7 @@ struct PathView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("المسار الكامل: A2 → B1 → B1+ → B2 → B2+ → C1 → C2")
-                        .font(.headline).foregroundStyle(Theme.navy)
+                        .font(.headline).foregroundStyle(Theme.primary)
                         .environment(\.layoutDirection, .leftToRight)
                     Text("\(Content.units.count) وحدة أصلية، 12 وحدة في كل مستوى، لكل وحدة هدف can-do وقواعد ونطق ومهام استماع وقراءة ومحادثة وكتابة ومراجعة متباعدة. تستطيع فتح أي وحدة، لكن التدرج بالترتيب يعطي أفضل نتيجة.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
@@ -301,36 +327,52 @@ struct PathView: View {
             }
             .appBackground()
             .navigationTitle("المسار")
+            .brandToolbar("المسار")
         }
     }
 
     private func levelSection(_ level: CEFRLevel) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                LevelBadge(level: level)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(level.titleAR).font(.headline).foregroundStyle(Theme.navy)
-                    Text(level.goalAR).font(.caption).foregroundStyle(Theme.muted)
+        Card {
+            VStack(alignment: .leading, spacing: Theme.Space.inner) {
+                HStack(alignment: .top, spacing: Theme.Space.inner) {
+                    LevelBadge(level: level)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(level.titleAR).font(.headline).foregroundStyle(Theme.primary)
+                        Text(level.goalAR).font(.caption).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Text("\(Int(store.levelFraction(level) * 100))٪")
+                        .font(.subheadline.weight(.bold)).foregroundStyle(Theme.primary)
                 }
-                Spacer()
-                Text("\(Int(store.levelFraction(level) * 100))٪")
-                    .font(.subheadline.bold()).foregroundStyle(Theme.navy)
-            }
-            Text(level.equivalentsAR).font(.caption2).foregroundStyle(Theme.muted)
-            NavigationLink {
-                LevelTestView(level: level)
-            } label: {
-                Label(store.assessments[level.rawValue].map {
-                        "اختبار الانتقال — آخر نتيجة \(Int($0.score * 100))٪"
-                      } ?? "اختبار انتقال \(level.rawValue)",
-                      systemImage: "checkmark.circle.fill")
-                    .font(.subheadline.bold()).foregroundStyle(Theme.navy)
-            }
-            ForEach(Content.units(for: level)) { unit in
+                ProgressTrack(fraction: store.levelFraction(level))
+                Text(level.equivalentsAR).font(.caption).foregroundStyle(Theme.muted)
+                ForEach(Content.units(for: level)) { unit in
+                    Divider()
+                    NavigationLink {
+                        UnitView(unit: unit)
+                    } label: {
+                        unitRow(unit)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Divider()
                 NavigationLink {
-                    UnitView(unit: unit)
+                    LevelTestView(level: level)
                 } label: {
-                    unitRow(unit)
+                    HStack(spacing: Theme.Space.row) {
+                        Image(systemName: "checkmark.circle.fill")
+                        Text(store.assessments[level.rawValue].map {
+                                "اختبار الانتقال — آخر نتيجة \(Int($0.score * 100))٪"
+                              } ?? "اختبار انتقال \(level.rawValue)")
+                            .font(.subheadline.weight(.bold))
+                        Spacer()
+                        Image(systemName: "chevron.left").font(.caption)
+                            .foregroundStyle(Theme.muted)
+                    }
+                    .foregroundStyle(Theme.primary)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -339,33 +381,33 @@ struct PathView: View {
 
     private func unitRow(_ unit: LearningUnit) -> some View {
         let progress = store.progress(for: unit)
-        return HStack(spacing: 12) {
+        return HStack(spacing: Theme.Space.inner) {
             ZStack {
-                Circle().fill(progress.isComplete ? Theme.navy : Theme.surfaceMuted)
-                    .frame(width: 42, height: 42)
+                RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous)
+                    .fill(progress.isComplete ? Theme.primary : Theme.surfaceMuted)
+                    .frame(width: 44, height: 44)
                 if progress.isComplete {
-                    Image(systemName: "checkmark").foregroundStyle(.white).font(.headline)
+                    Image(systemName: "checkmark").foregroundStyle(.white)
+                        .font(.headline)
                 } else {
-                    Text("\(unit.order)").font(.headline).foregroundStyle(Theme.navy)
+                    Text("\(unit.order)").font(.headline).foregroundStyle(Theme.primary)
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
                 EnglishText(text: unit.titleEN, font: .subheadline.weight(.semibold))
                 Text("\(unit.titleAR) • \(unit.wordCount) كلمة • 6 خطوات" + (progress.isMastered ? " • متقنة" : ""))
                     .font(.caption).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer()
+            Spacer(minLength: 0)
             if progress.bestAccuracy > 0 {
                 Text("\(Int(progress.bestAccuracy * 100))٪")
-                    .font(.caption.bold()).foregroundStyle(Theme.success)
+                    .font(.caption.weight(.bold)).foregroundStyle(Theme.success)
             }
             Image(systemName: "chevron.left").font(.caption).foregroundStyle(Theme.muted)
         }
-        .padding(12)
-        .background(Theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .stroke(Theme.line.opacity(0.3), lineWidth: 1))
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 }
 
@@ -395,6 +437,7 @@ struct ProgressViewTab: View {
             }
             .appBackground()
             .navigationTitle("تقدمي")
+            .brandToolbar("تقدمي")
             .fileExporter(isPresented: $showingExporter,
                           document: ProgressDocument(data: store.exportData()),
                           contentType: .json,
@@ -431,58 +474,42 @@ struct ProgressViewTab: View {
     private var summaryCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("ما أنجزته حتى الآن").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "ما أنجزته حتى الآن", symbol: "chart.bar.fill")
                 Text("أرقامك من عملك الفعلي داخل التطبيق، لا تقديرات تسويقية.")
                     .font(.caption).foregroundStyle(Theme.muted)
-                summaryRow("وحدات مكتملة", "\(store.completedUnitsCount) من \(store.totalUnits)",
+                MetricRow(label: "وحدات مكتملة", value: "\(store.completedUnitsCount) من \(store.totalUnits)", meaning:
                            "أنهيت خطواتها الست كلها")
-                summaryRow("أيام دراسة مسجلة", "\(store.streakDays.count)",
+                MetricRow(label: "أيام دراسة مسجلة", value: "\(store.streakDays.count)", meaning:
                            "أيام فتحت فيها التطبيق وتدرّبت")
-                summaryRow("محاولات قراءة محللة", "\(store.totalAttempts)",
+                MetricRow(label: "محاولات قراءة محللة", value: "\(store.totalAttempts)", meaning:
                            "تسجيلات قارنها التطبيق بالنص")
-                summaryRow("متوسط أفضل دقة", "\(Int(store.averageBestAccuracy * 100))٪",
+                MetricRow(label: "متوسط أفضل دقة", value: "\(Int(store.averageBestAccuracy * 100))٪", meaning:
                            "متوسط أعلى نتيجة قراءة في وحداتك")
-                summaryRow("كلمات نشطة أتقنتها", "\(store.knownWords.count)",
+                MetricRow(label: "كلمات نشطة أتقنتها", value: "\(store.knownWords.count)", meaning:
                            "كلمات علّمتها أنك تستطيع استخدامها")
-                summaryRow("وحدات متقنة", "\(store.masteredUnitsCount)",
+                MetricRow(label: "وحدات متقنة", value: "\(store.masteredUnitsCount)", meaning:
                            "وحدات بلغت دقة قراءتها ٨٥٪ فأكثر")
-                summaryRow("مراجعة مستحقة اليوم", "\(store.dueReviewWords.count) كلمة",
+                MetricRow(label: "مراجعة مستحقة اليوم", value: "\(store.dueReviewWords.count) كلمة", meaning:
                            "كلمات حان موعد مراجعتها المتباعدة")
-                summaryRow("كلماتي الشخصية", "\(store.personalWords.count) كلمة",
+                MetricRow(label: "كلماتي الشخصية", value: "\(store.personalWords.count) كلمة", meaning:
                            "كلمات سألت عنها محفوظة بسياقاتها، منها \(store.duePersonalWords.count) مستحقة اليوم")
             }
         }
     }
 
-    private func summaryRow(_ label: String, _ value: String, _ meaning: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(.subheadline).foregroundStyle(Theme.ink)
-                Text(meaning).font(.caption).foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            Text(value).font(.subheadline.bold()).foregroundStyle(Theme.navy)
-        }
-    }
-
-
     private var myWordsCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("كلماتي").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "كلماتي", symbol: "text.book.closed.fill")
                 Text("قاعدة كلماتك الشخصية: \(store.personalWords.count) كلمة محفوظة بسياقاتها، \(store.duePersonalWords.count) مستحقة اليوم، \(store.personalWords.filter { $0.status == .known }.count) حفظتها. بحث وفلترة وبطاقات مراجعة واختبار حفظ وتصدير واستيراد.")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 NavigationLink {
                     WordsView()
                 } label: {
-                    HStack {
-                        Image(systemName: "text.book.closed.fill")
-                        Text("فتح قاعدة كلماتي").font(.headline)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .foregroundStyle(.white).background(Theme.navy)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    SecondaryLinkLabel(title: "فتح قاعدة كلماتي",
+                                       symbol: "text.book.closed.fill")
                 }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -490,21 +517,13 @@ struct ProgressViewTab: View {
     private var levelsCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("تقدم المستويات").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "تقدم المستويات", symbol: "map.fill")
                 ForEach(CEFRLevel.allCases) { level in
-                    HStack(spacing: 12) {
+                    HStack(spacing: Theme.Space.inner) {
                         LevelBadge(level: level)
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Theme.surfaceMuted).frame(height: 9)
-                                Capsule().fill(Theme.navy)
-                                    .frame(width: geo.size.width * store.levelFraction(level), height: 9)
-                            }
-                        }
-                        .frame(height: 9)
-                        .environment(\.layoutDirection, .leftToRight)
+                        ProgressTrack(fraction: store.levelFraction(level), height: 9)
                         Text("\(Int(store.levelFraction(level) * 100))٪")
-                            .font(.caption.bold()).foregroundStyle(Theme.muted)
+                            .font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
                             .frame(width: 42, alignment: .leading)
                     }
                 }
@@ -515,10 +534,12 @@ struct ProgressViewTab: View {
     private var errorsCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("كلمات تتكرر أخطاؤك فيها").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "كلمات تتكرر أخطاؤك فيها", symbol: "exclamationmark.circle.fill")
                 if store.repeatedErrors.isEmpty {
-                    Text("لا توجد أخطاء مسجلة بعد. سجّل قراءتك في أي وحدة وسيظهر هنا ما يحتاج تدريبًا.")
-                        .font(.subheadline).foregroundStyle(Theme.muted)
+                    EmptyStateView(
+                        symbol: "mic.fill",
+                        title: "لا أخطاء مسجلة بعد",
+                        message: "سجّل قراءتك في أي وحدة وسيظهر هنا ما يحتاج تدريبًا.")
                 } else {
                     ForEach(store.repeatedErrors, id: \.word) { item in
                         HStack {
@@ -542,7 +563,7 @@ struct ProgressViewTab: View {
     private var assessmentsCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("اختبارات الانتقال").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "اختبارات الانتقال", symbol: "checkmark.circle.fill")
                 ForEach(CEFRLevel.allCases) { level in
                     HStack(spacing: 12) {
                         LevelBadge(level: level)
@@ -553,8 +574,16 @@ struct ProgressViewTab: View {
                             Text("لم يُجرَ بعد").font(.subheadline).foregroundStyle(Theme.muted)
                         }
                         Spacer()
-                        NavigationLink("ابدأ") { LevelTestView(level: level) }
-                            .font(.subheadline.bold()).foregroundStyle(Theme.navy)
+                        NavigationLink { LevelTestView(level: level) } label: {
+                            Text("ابدأ")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(Theme.primary)
+                                .padding(.horizontal, Theme.Space.inner)
+                                .frame(minHeight: 40)
+                                .background(Theme.surfaceMuted)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -564,21 +593,14 @@ struct ProgressViewTab: View {
     private var audioSettingsCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("إعدادات الصوت والتعرف").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "إعدادات الصوت والتعرف", symbol: "waveform")
                 VStack(alignment: .leading, spacing: 8) {
                     Text("لغة التعرف على كلامك").font(.subheadline.bold())
                     HStack(spacing: 8) {
                         ForEach(["en-US", "en-GB"], id: \.self) { locale in
-                            Button {
+                            ChoiceChip(title: locale == "en-US" ? "أمريكية en-US" : "بريطانية en-GB",
+                                       selected: store.recognitionLocale == locale) {
                                 store.recognitionLocale = locale
-                            } label: {
-                                Text(locale == "en-US" ? "أمريكية en-US" : "بريطانية en-GB")
-                                    .font(.subheadline.bold())
-                                    .padding(.horizontal, 12).padding(.vertical, 8)
-                                    .foregroundStyle(store.recognitionLocale == locale ? .white : Theme.navy)
-                                    .background(store.recognitionLocale == locale
-                                                ? Theme.navy : Theme.surfaceMuted.opacity(0.6))
-                                    .clipShape(Capsule())
                             }
                         }
                     }
@@ -593,7 +615,7 @@ struct ProgressViewTab: View {
     private var syncCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("المزامنة اليدوية مع الموقع").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "المزامنة اليدوية مع الموقع", symbol: "arrow.triangle.2.circlepath")
                 Text("صدّر تقدمك ملف JSON (صيغة v3: وحدات وقاعدة كلماتك الشخصية بسياقاتها ومراجعة متباعدة وكتابة واختبارات وإعدادات) واستورده في الموقع، أو العكس. الاستيراد يقبل صيغتي v1 وv2 القديمتين وصيغ الموقع المختلفة وملف كلمات فقط، ويدمج دون تكرار ودون مسح نتيجتك الأفضل أو تخفيض مستواك. لا توجد مزامنة سحابية تلقائية في هذا الإصدار.")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 HStack(spacing: 12) {
@@ -611,32 +633,35 @@ struct ProgressViewTab: View {
     private var serverCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("خادم محادثة AI (اختياري)").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "خادم محادثة AI (اختياري)", symbol: "cloud.fill")
                 Text("لا يوجد أي مفتاح API داخل التطبيق، لأن أي مفتاح مضمّن يمكن استخراجه. إذا ربطت خادم موقعك الذي يحتفظ بالمفتاح، ضع عنوانه HTTPS هنا وستعمل المحادثة الذكية ومعاني الكلمات حسب السياق عبره. بدونه يعمل مدرّب محلي وقاموس حر وترجمة آلية معلنة ومفردات المنهج دون إنترنت.")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 TextField("https://your-site.example/api/chat", text: $aiServerURL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
-                    .padding(12)
-                    .background(Theme.ivory)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .environment(\.layoutDirection, .leftToRight)
+                    .appField(english: true)
                 Text(aiServerURL.trimmingCharacters(in: .whitespaces).hasPrefix("https://")
                      ? "الحالة: سيُستخدم الخادم، وعند فشل الاتصال يعود التطبيق للمدرّب المحلي مع تنبيه."
                      : "الحالة الحالية: مدرّب محلي فقط (تصحيحات قاعدية وأسئلة متابعة).")
-                    .font(.caption).foregroundStyle(Theme.navy)
+                    .font(.caption).foregroundStyle(Theme.primary)
             }
         }
     }
 
     private var aboutCard: some View {
         Card {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Read to Speak AI — الإصدار 1.2.0 (بناء 3)")
-                    .font(.headline).foregroundStyle(Theme.navy)
-                Text("تقدمك وتسجيلاتك تبقى على هاتفك. التعرف على الكلام يفضّل المعالجة على الجهاز متى توفرت، وعند فشلها يستخدم خدمة Apple. ثبّت التحديثات فوق النسخة الحالية دون حذفها حتى لا يضيع تقدمك.")
-                    .font(.caption).foregroundStyle(Theme.muted)
+            HStack(alignment: .top, spacing: Theme.Space.inner) {
+                LogoTile(size: 44)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Read to Speak AI — الإصدار 1.3.0 (بناء 4)")
+                        .font(.headline).foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("تقدمك وتسجيلاتك تبقى على هاتفك. التعرف على الكلام يفضّل المعالجة على الجهاز متى توفرت، وعند فشلها يستخدم خدمة Apple. ثبّت التحديثات فوق النسخة الحالية دون حذفها حتى لا يضيع تقدمك.")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
             }
         }
     }
@@ -650,17 +675,10 @@ struct AudioVoicePicker: View {
             Text("لغة صوت النطق النموذجي").font(.subheadline.bold())
             HStack(spacing: 8) {
                 ForEach(["en-US", "en-GB"], id: \.self) { locale in
-                    Button {
+                    ChoiceChip(title: locale == "en-US" ? "أمريكي en-US" : "بريطاني en-GB",
+                               selected: speech.voiceLocale == locale) {
                         speech.voiceLocale = locale
                         speech.speakNaturally("Hello, let us practise English together.")
-                    } label: {
-                        Text(locale == "en-US" ? "أمريكي en-US" : "بريطاني en-GB")
-                            .font(.subheadline.bold())
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .foregroundStyle(speech.voiceLocale == locale ? .white : Theme.navy)
-                            .background(speech.voiceLocale == locale
-                                        ? Theme.navy : Theme.surfaceMuted.opacity(0.6))
-                            .clipShape(Capsule())
                     }
                 }
             }

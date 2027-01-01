@@ -26,15 +26,10 @@ struct PronunciationView: View {
                         drillCard(drill)
                     }
                     if let analysisError {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(analysisError).font(.subheadline).foregroundStyle(Theme.danger)
-                            Button {
-                                if let url = URL(string: UIApplication.openSettingsURLString) {
-                                    UIApplication.shared.open(url)
-                                }
-                            } label: {
-                                Label("فتح إعدادات التطبيق", systemImage: "gearshape.fill")
-                                    .font(.caption.bold()).foregroundStyle(Theme.navy)
+                        ErrorBanner(message: analysisError,
+                                    actionTitle: "فتح إعدادات التطبيق") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(url)
                             }
                         }
                     }
@@ -44,6 +39,7 @@ struct PronunciationView: View {
             }
             .appBackground()
             .navigationTitle("النطق")
+            .brandToolbar("النطق")
             .onDisappear {
                 speech.stop()
                 if recorder.isRecording { recorder.stopRecording() }
@@ -56,14 +52,9 @@ struct PronunciationView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(DrillKind.allCases) { kind in
-                    Button { selectedKind = kind } label: {
-                        Label(kind.rawValue, systemImage: kind.symbol)
-                            .font(.subheadline.bold())
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .foregroundStyle(selectedKind == kind ? .white : Theme.navy)
-                            .background(selectedKind == kind ? Theme.navy : Theme.card)
-                            .clipShape(Capsule())
-                            .overlay(Capsule().stroke(Theme.line.opacity(0.45), lineWidth: 1))
+                    ChoiceChip(title: kind.rawValue, symbol: kind.symbol,
+                               selected: selectedKind == kind) {
+                        selectedKind = kind
                     }
                 }
             }
@@ -76,10 +67,10 @@ struct PronunciationView: View {
         return Card {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text(drill.titleAR).font(.headline).foregroundStyle(Theme.navy)
+                    Text(drill.titleAR).font(.headline).foregroundStyle(Theme.primary)
                     Spacer()
                     if let count = store.drillAttempts[drill.id], count > 0 {
-                        Text("تدرّبت \(count) مرة").font(.caption).foregroundStyle(Theme.navy)
+                        Text("تدرّبت \(count) مرة").font(.caption).foregroundStyle(Theme.primary)
                     }
                 }
                 SentenceBlock(
@@ -99,7 +90,7 @@ struct PronunciationView: View {
                 if isThisRecording {
                     HStack(spacing: 8) {
                         Circle().fill(Theme.danger).frame(width: 10, height: 10)
-                        Text(recorder.state.titleAR).font(.caption.bold()).foregroundStyle(Theme.navy)
+                        Text(recorder.state.titleAR).font(.caption.bold()).foregroundStyle(Theme.primary)
                         Spacer()
                         Text(RecorderService.formatTime(recorder.duration))
                             .font(.subheadline.monospacedDigit())
@@ -212,16 +203,19 @@ struct PronunciationView: View {
     private var repeatedErrorsCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                Text("أخطاؤك المتكررة من القراءة").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "أخطاؤك المتكررة من القراءة",
+                              symbol: "exclamationmark.circle.fill")
                 if store.repeatedErrors.isEmpty {
-                    Text("ستظهر هنا الكلمات التي تفوتك مرارًا أثناء قراءة الوحدات، لتركّز عليها.")
-                        .font(.subheadline).foregroundStyle(Theme.muted)
+                    EmptyStateView(
+                        symbol: "book.fill",
+                        title: "لا أخطاء متكررة بعد",
+                        message: "ستظهر هنا الكلمات التي تفوتك مرارًا أثناء قراءة الوحدات، لتركّز عليها.")
                 } else {
                     ForEach(store.repeatedErrors.prefix(8), id: \.word) { item in
-                        HStack {
-                            Button { speech.speakSlowly(item.word) } label: {
-                                Image(systemName: "speaker.wave.2.fill")
-                                    .foregroundStyle(Theme.navy)
+                        HStack(spacing: Theme.Space.row) {
+                            IconButton(symbol: "speaker.wave.2.fill",
+                                       label: "انطق \(item.word)") {
+                                speech.speakSlowly(item.word)
                             }
                             WordChipButton(word: item.word,
                                            context: WordContext.make(
@@ -279,7 +273,7 @@ struct ConversationView: View {
                                     HStack(spacing: 8) {
                                         Circle().fill(Theme.danger).frame(width: 10, height: 10)
                                         Text(recorder.state.titleAR)
-                                            .font(.caption.bold()).foregroundStyle(Theme.navy)
+                                            .font(.caption.bold()).foregroundStyle(Theme.primary)
                                         Spacer()
                                         Text(RecorderService.formatTime(recorder.duration))
                                             .font(.subheadline.monospacedDigit())
@@ -315,23 +309,16 @@ struct ConversationView: View {
                                 }
                             }
                             if let voiceError {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text(voiceError).font(.caption).foregroundStyle(Theme.danger)
-                                    HStack(spacing: 12) {
-                                        if recorder.recordingURL != nil && !recorder.isRecording {
-                                            Button("إعادة تحويل التسجيل") {
-                                                if let url = recorder.recordingURL {
-                                                    Task { await transcribeVoice(url: url) }
-                                                }
-                                            }
-                                            .font(.caption.bold()).foregroundStyle(Theme.navy)
-                                        }
-                                        Button("فتح إعدادات التطبيق") {
-                                            if let url = URL(string: UIApplication.openSettingsURLString) {
-                                                UIApplication.shared.open(url)
-                                            }
-                                        }
-                                        .font(.caption.bold()).foregroundStyle(Theme.navy)
+                                ErrorBanner(
+                                    message: voiceError,
+                                    actionTitle: recorder.recordingURL != nil && !recorder.isRecording
+                                        ? "إعادة تحويل التسجيل" : "فتح إعدادات التطبيق",
+                                    actionSymbol: recorder.recordingURL != nil && !recorder.isRecording
+                                        ? "arrow.clockwise" : "gearshape.fill") {
+                                    if let url = recorder.recordingURL, !recorder.isRecording {
+                                        Task { await transcribeVoice(url: url) }
+                                    } else if let url = URL(string: UIApplication.openSettingsURLString) {
+                                        UIApplication.shared.open(url)
                                     }
                                 }
                             }
@@ -340,7 +327,7 @@ struct ConversationView: View {
                     }
                     .onChange(of: messages.count) { _, _ in
                         if let last = messages.last {
-                            withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                            proxy.scrollTo(last.id, anchor: .bottom)
                         }
                     }
                 }
@@ -348,6 +335,7 @@ struct ConversationView: View {
             }
             .appBackground()
             .navigationTitle("المحادثة")
+            .brandToolbar("المحادثة")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("محادثة جديدة") { messages = [] }
@@ -365,23 +353,30 @@ struct ConversationView: View {
     }
 
     private var statusBanner: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .top, spacing: Theme.Space.inner) {
             Image(systemName: usesServer ? "cloud.fill" : "iphone")
+                .foregroundStyle(Theme.primary)
+                .frame(width: 32, height: 32)
+                .background(Theme.card)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .accessibilityHidden(true)
             Text(usesServer
                  ? "محادثة AI عبر خادم موقعك (المفتاح على الخادم، لا داخل التطبيق). عند فشل الاتصال يعمل مدرّب محلي مع تنبيه."
                  : "وضع محلي شفاف: تصحيحات قاعدية وأسئلة متابعة على الجهاز، وليس ذكاءً اصطناعيًا سحابيًا. لربط AI الحقيقي ضع عنوان خادم موقعك في «تقدمي».")
                 .font(.caption)
-            Spacer()
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .foregroundStyle(Theme.navy)
-        .background(Theme.surfaceMuted.opacity(0.55))
+        .padding(.horizontal, Theme.Space.page)
+        .padding(.vertical, Theme.Space.inner)
+        .background(Theme.surfaceMuted)
     }
 
     private var starterCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("ابدأ المحادثة بالإنجليزية").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "ابدأ المحادثة بالإنجليزية", symbol: "bubble.left.and.bubble.right.fill")
                 PhotoView(name: "ConversationPhoto",
                           accessibilityLabel: "زميلان يتحاوران بالإنجليزية حول طاولة في المكتب")
                 Text("اكتب أو سجّل صوتك. ستحصل على رد وسؤال متابعة، وتصحيح عند وجود خطأ شائع. جرّب أحد هذه البدايات:")
@@ -396,9 +391,17 @@ struct ConversationView: View {
                                 sentenceAR: SentenceMeanings.starters[starter] ?? "",
                                 level: store.currentLevel,
                                 sourceTitle: "بداية محادثة"),
-                            font: .subheadline.weight(.semibold), color: Theme.navy)
-                        Button("استخدم هذه البداية") { draft = starter }
-                            .font(.caption.bold()).foregroundStyle(Theme.navy)
+                            font: .subheadline.weight(.semibold), color: Theme.primary)
+                        Button { draft = starter } label: {
+                            Label("استخدم هذه البداية", systemImage: "text.cursor")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Theme.primary)
+                                .padding(.horizontal, Theme.Space.inner)
+                                .frame(minHeight: 36)
+                                .background(Theme.surfaceMuted)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 Text("مستواك الحالي: \(store.currentLevel.rawValue) — \(store.currentLevel.titleAR)")
@@ -421,52 +424,61 @@ struct ConversationView: View {
     }
 
     private func messageBubble(_ message: ChatMessage) -> some View {
-        VStack(alignment: message.role == .user ? .trailing : .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 8) {
-                if message.role == .assistant {
-                    Image(systemName: message.isLocalFallback ? "iphone" : "text.bubble")
-                        .foregroundStyle(Theme.muted)
-                }
+        let isUser = message.role == .user
+        return HStack(alignment: .top, spacing: 0) {
+            if isUser { Spacer(minLength: 48) }
+            VStack(alignment: .leading, spacing: Theme.Space.row) {
                 EnglishText(text: message.text, font: .body,
-                            color: message.role == .user ? .white : Theme.ink)
-                if message.role == .assistant {
-                    Button { speech.speakNaturally(message.text) } label: {
-                        Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.navy)
-                    }
+                            color: isUser ? .white : Theme.ink)
+                if let correction = message.correction {
+                    Divider()
+                    Text("تصحيح: \(correction)")
+                        .font(.caption)
+                        .foregroundStyle(isUser ? .white : Theme.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            }
-            if let correction = message.correction {
-                Text("تصحيح: \(correction)")
-                    .font(.caption)
-                    .foregroundStyle(Theme.danger)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if message.role == .assistant {
-                HStack(spacing: 12) {
-                    Text(message.isLocalFallback ? "رد محلي على الجهاز" : "رد خادم AI")
-                        .font(.caption2).foregroundStyle(Theme.muted)
+                if !isUser {
+                    HStack(spacing: Theme.Space.row) {
+                        Text(message.isLocalFallback ? "رد محلي على الجهاز" : "رد خادم AI")
+                            .font(.caption).foregroundStyle(Theme.muted)
+                        Spacer(minLength: 0)
+                        IconButton(symbol: "speaker.wave.2.fill",
+                                   label: "استمع إلى الرد") {
+                            speech.speakNaturally(message.text)
+                        }
+                    }
                     Button {
-                        askRequest = WordTapRequest(term: "", context: WordContext.make(
-                            sentenceEN: message.text, level: store.currentLevel,
-                            sourceTitle: "محادثة"))
+                        askRequest = WordTapRequest(
+                            term: "",
+                            context: WordContext.make(
+                                sentenceEN: message.text, level: store.currentLevel,
+                                sourceTitle: "محادثة"))
                     } label: {
                         Label("أضف كلمة لا أعرفها", systemImage: "plus.circle")
-                            .font(.caption.bold()).foregroundStyle(Theme.navy)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.primary)
+                            .padding(.horizontal, Theme.Space.inner)
+                            .frame(minHeight: 36)
+                            .background(Theme.surfaceMuted)
+                            .clipShape(Capsule())
                     }
+                    .buttonStyle(.plain)
                 }
             }
+            .padding(Theme.Space.inner)
+            .frame(maxWidth: 320, alignment: .leading)
+            .background(isUser ? Theme.primary : Theme.card)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+                .stroke(isUser ? Theme.primary : Theme.line, lineWidth: 1))
+            if !isUser { Spacer(minLength: 48) }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity,
-               alignment: message.role == .user ? .trailing : .leading)
-        .background(message.role == .user ? Theme.navy : Theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .stroke(Theme.line.opacity(0.3), lineWidth: 1))
+        .frame(maxWidth: .infinity)
     }
 
     private var inputBar: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        HStack(alignment: .bottom, spacing: Theme.Space.row) {
             Button {
                 if recorder.isRecording {
                     if let url = recorder.stopRecording() {
@@ -476,37 +488,43 @@ struct ConversationView: View {
                     Task { await beginVoiceRecording() }
                 }
             } label: {
-                Image(systemName: recorder.isRecording ? "stop.circle.fill" : "mic.circle.fill")
-                    .font(.largeTitle)
-                    .foregroundStyle(recorder.isRecording ? Theme.danger : Theme.navy)
+                Image(systemName: recorder.isRecording ? "stop.fill" : "mic.fill")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 52, height: 52)
+                    .background(recorder.isRecording ? Theme.danger : Theme.primary)
+                    .clipShape(Circle())
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
             .accessibilityLabel(recorder.isRecording ? "إيقاف وتحويل إلى نص" : "تسجيل صوتي")
 
             TextField(isTranscribing ? "جارٍ تحويل صوتك إلى نص…" : "اكتب بالإنجليزية…",
                       text: $draft, axis: .vertical)
                 .lineLimit(1...4)
-                .padding(12)
-                .background(Theme.card)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(Theme.line.opacity(0.4), lineWidth: 1))
-                .environment(\.layoutDirection, .leftToRight)
+                .appField(english: true)
 
             Button {
                 Task { await send() }
             } label: {
                 Image(systemName: "paperplane.fill")
-                    .font(.title3)
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(canSend ? Theme.navy : Theme.muted.opacity(0.5))
+                    .frame(width: 52, height: 52)
+                    .background(canSend ? Theme.primary : Theme.muted.opacity(0.45))
                     .clipShape(Circle())
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
             .disabled(!canSend)
             .accessibilityLabel("إرسال")
         }
-        .padding(12)
-        .background(Theme.ivory)
+        .padding(.horizontal, Theme.Space.inner)
+        .padding(.vertical, Theme.Space.row)
+        .background(Theme.card)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Theme.line).frame(height: 1)
+        }
     }
 
     private var canSend: Bool {

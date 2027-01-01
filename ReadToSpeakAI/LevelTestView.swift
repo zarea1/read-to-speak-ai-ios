@@ -38,7 +38,7 @@ struct LevelTestView: View {
                         HStack {
                             LevelBadge(level: level)
                             Text("اختبار انتقال \(level.rawValue) — \(level.titleAR)")
-                                .font(.headline).foregroundStyle(Theme.navy)
+                                .font(.headline).foregroundStyle(Theme.primary)
                         }
                         Text(level.equivalentsAR).font(.caption).foregroundStyle(Theme.muted)
                         Text(CurriculumCatalog.levelSyllabus(level).masteryAR)
@@ -47,14 +47,13 @@ struct LevelTestView: View {
                             .font(.caption).foregroundStyle(Theme.muted)
                         if let previous = store.assessments[level.rawValue] {
                             Text("آخر نتيجة محفوظة: \(Int(previous.score * 100))٪ — \(previous.recommendationAR)")
-                                .font(.caption.bold()).foregroundStyle(Theme.navy)
+                                .font(.caption.bold()).foregroundStyle(Theme.primary)
                         }
                     }
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
-                        Label("١) اقرأ الفقرة بصوت عالٍ وسجّلها", systemImage: "mic.fill")
-                            .font(.headline).foregroundStyle(Theme.navy)
+                        SectionHeader(title: "1) اقرأ الفقرة بصوت عالٍ وسجّلها", symbol: "mic.fill")
                         MeaningsToggle(visible: $meaningsVisible)
                         ForEach(Array(passageSentences.enumerated()),
                                 id: \.offset) { index, sentence in
@@ -81,8 +80,7 @@ struct LevelTestView: View {
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
-                        Label("٢) أسئلة الفهم", systemImage: "questionmark.circle.fill")
-                            .font(.headline).foregroundStyle(Theme.navy)
+                        SectionHeader(title: "2) أسئلة الفهم", symbol: "questionmark.circle.fill")
                         ForEach(Array(test.questions.enumerated()), id: \.offset) { index, question in
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("السؤال \(index + 1) — اضغط أي كلمة لتعرف معناها وتُحفظ في كلماتك")
@@ -101,14 +99,20 @@ struct LevelTestView: View {
                                         HStack(spacing: 8) {
                                             Image(systemName: answers[index] == optIndex
                                                   ? "largecircle.fill.circle" : "circle")
-                                                .foregroundStyle(Theme.navy)
+                                                .foregroundStyle(Theme.primary)
                                             EnglishText(text: option, font: .subheadline)
                                         }
-                                        .padding(8)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(Theme.Space.inner)
+                                        .frame(maxWidth: .infinity, minHeight: Theme.controlHeight,
+                                               alignment: .leading)
                                         .background(answers[index] == optIndex
-                                                    ? Theme.navy.opacity(0.14) : Theme.ivory)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                                    ? Theme.surfaceMuted : Theme.background)
+                                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.inner,
+                                                                    style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.inner,
+                                                                  style: .continuous)
+                                            .stroke(answers[index] == optIndex
+                                                    ? Theme.primary : Theme.line, lineWidth: 1))
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -118,16 +122,12 @@ struct LevelTestView: View {
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 12) {
-                        Label("٣) كتابة قصيرة", systemImage: "pencil.line")
-                            .font(.headline).foregroundStyle(Theme.navy)
+                        SectionHeader(title: "3) كتابة قصيرة", symbol: "pencil.line")
                         Text(test.writingPromptAR).font(.subheadline)
-                        TextField("اكتب بالإنجليزية (هدفك ٦٠ كلمة على الأقل)…",
+                        TextField("اكتب بالإنجليزية (هدفك 60 كلمة على الأقل)…",
                                   text: $writing, axis: .vertical)
                             .lineLimit(4...9)
-                            .padding(12)
-                            .background(Theme.ivory)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .environment(\.layoutDirection, .leftToRight)
+                            .appField(english: true)
                         Text("كلماتك: \(writing.split(separator: " ").count)")
                             .font(.caption).foregroundStyle(Theme.muted)
                     }
@@ -140,11 +140,18 @@ struct LevelTestView: View {
                 }
                 if let result {
                     Card {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("نتيجتك: \(Int(result.score * 100))٪")
-                                .font(.title3.bold())
-                                .foregroundStyle(result.score >= test.passScore
-                                                 ? Theme.success : Theme.danger)
+                        VStack(alignment: .leading, spacing: Theme.Space.row) {
+                            HStack(spacing: Theme.Space.row) {
+                                Image(systemName: result.score >= test.passScore
+                                      ? "checkmark.circle.fill" : "arrow.clockwise.circle.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(result.score >= test.passScore
+                                                     ? Theme.success : Theme.danger)
+                                Text("نتيجتك: \(Int(result.score * 100))٪")
+                                    .font(.title3.weight(.bold))
+                                    .foregroundStyle(result.score >= test.passScore
+                                                     ? Theme.success : Theme.danger)
+                            }
                             Text("قراءة: \(Int(result.readingAccuracy * 100))٪ • فهم: \(Int(result.comprehensionScore * 100))٪")
                                 .font(.subheadline).foregroundStyle(Theme.muted)
                             Text(result.recommendationAR).font(.body)

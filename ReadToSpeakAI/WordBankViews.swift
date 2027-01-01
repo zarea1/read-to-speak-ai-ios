@@ -120,18 +120,15 @@ struct WordsView: View {
     private var askCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("الكلمة دي معناها إيه؟")
-                    .font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "الكلمة دي معناها إيه؟",
+                              symbol: "text.book.closed.fill")
                 Text("اكتب كلمة أو عبارة إنجليزية. إن ضبطت خادم AI في «تقدمي» يأتي المعنى العربي حسب السياق مع النطق والمثال والمرادفات والتصريفات، وإلا نستخدم قاموسًا حرًا وترجمة آلية معلنة، أو مفردات المنهج دون إنترنت. تُحفظ الكلمة تلقائيًا هنا.")
                     .font(.caption).foregroundStyle(Theme.muted)
                 HStack(spacing: 8) {
                     TextField("example: resilient / take into account", text: $askTerm)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .padding(12)
-                        .background(Theme.ivory)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .environment(\.layoutDirection, .leftToRight)
+                        .appField(english: true)
                     Button {
                         let term = askTerm.trimmingCharacters(in: .whitespaces)
                         if !term.isEmpty {
@@ -144,11 +141,14 @@ struct WordsView: View {
                         }
                     } label: {
                         Text("اسأل واحفظ")
-                            .font(.subheadline.bold())
-                            .padding(.horizontal, 12).padding(.vertical, 12)
-                            .foregroundStyle(.white).background(Theme.navy)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .font(.subheadline.weight(.bold))
+                            .padding(.horizontal, Theme.Space.inner)
+                            .frame(minHeight: Theme.controlHeight)
+                            .foregroundStyle(.white).background(Theme.primary)
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.inner,
+                                                        style: .continuous))
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -157,61 +157,40 @@ struct WordsView: View {
     private var statsCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                Text("قاعدة كلماتك").font(.headline).foregroundStyle(Theme.navy)
-                statRow("كلمات محفوظة", "\(store.personalWords.count)",
+                SectionHeader(title: "قاعدة كلماتك", symbol: "chart.bar.fill")
+                MetricRow(label: "كلمات محفوظة", value: "\(store.personalWords.count)", meaning:
                         "كل كلمة سألت عنها أو ضغطت عليها في درس")
-                statRow("مستحقة للمراجعة اليوم", "\(store.duePersonalWords.count)",
+                MetricRow(label: "مستحقة للمراجعة اليوم", value: "\(store.duePersonalWords.count)", meaning:
                         "حان موعد مراجعتها المتباعدة")
-                statRow("حفظتها", "\(store.personalWords.filter { $0.status == .known }.count)",
+                MetricRow(label: "حفظتها", value: "\(store.personalWords.filter { $0.status == .known }.count)", meaning:
                         "وصلت لمرحلة إتقان عالية في المراجعة")
-                statRow("بانتظار المعنى", "\(store.pendingPersonalWords.count)",
+                MetricRow(label: "بانتظار المعنى", value: "\(store.pendingPersonalWords.count)", meaning:
                         "حُفظت دون معنى لعدم الاتصال — أعد المحاولة من صفحة الكلمة")
             }
-        }
-    }
-
-    private func statRow(_ label: String, _ value: String, _ meaning: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(label).font(.subheadline).foregroundStyle(Theme.ink)
-                Text(meaning).font(.caption).foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            Text(value).font(.subheadline.bold()).foregroundStyle(Theme.navy)
         }
     }
 
     private var reviewCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("راجع واختبر حفظك").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "راجع واختبر حفظك", symbol: "rectangle.stack.fill")
                 Text("بطاقات بمراجعة متباعدة (يوم، ٣، ٧، ١٤، ٣٠) واختبار اختيار وكتابة. كلها تعمل دون إنترنت على كلماتك المحفوظة.")
                     .font(.caption).foregroundStyle(Theme.muted)
                 NavigationLink {
                     FlashcardsView()
                 } label: {
-                    HStack {
-                        Image(systemName: "rectangle.stack.fill")
-                        Text("بطاقات المراجعة (\(store.duePersonalWords.count) مستحقة اليوم)")
-                            .font(.headline)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .foregroundStyle(.white).background(Theme.navy)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    PrimaryLinkLabel(
+                        title: "بطاقات المراجعة (\(store.duePersonalWords.count) مستحقة اليوم)",
+                        symbol: "rectangle.stack.fill")
                 }
+                .buttonStyle(.plain)
                 NavigationLink {
                     WordQuizView()
                 } label: {
-                    HStack {
-                        Image(systemName: "checkmark.circle.fill")
-                        Text("اختبار حفظ الكلمات").font(.headline)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .foregroundStyle(Theme.navy).background(Theme.surfaceMuted)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(Theme.line, lineWidth: 1))
+                    SecondaryLinkLabel(title: "اختبار حفظ الكلمات",
+                                       symbol: "checkmark.circle.fill")
                 }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -219,15 +198,19 @@ struct WordsView: View {
     private var listCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("كل كلماتك").font(.headline).foregroundStyle(Theme.navy)
-                TextField("ابحث بكلمة إنجليزية أو معنى عربي أو جملة…", text: $searchText)
-                    .padding(12)
-                    .background(Theme.ivory)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                SectionHeader(title: "كل كلماتك", symbol: "list.bullet")
+                HStack(spacing: Theme.Space.row) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(Theme.muted)
+                        .accessibilityHidden(true)
+                    TextField("ابحث بكلمة إنجليزية أو معنى عربي أو جملة…", text: $searchText)
+                }
+                .appField()
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(WordFilter.allCases, id: \.rawValue) { item in
-                            chip(item.rawValue, selected: filter == item) { filter = item }
+                            ChoiceChip(title: item.rawValue,
+                                       selected: filter == item) { filter = item }
                         }
                     }
                 }
@@ -238,7 +221,12 @@ struct WordsView: View {
                         }
                     } label: {
                         Label("ترتيب: \(sort.rawValue)", systemImage: "arrow.up.arrow.down")
-                            .font(.caption.bold()).foregroundStyle(Theme.navy)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.primary)
+                            .padding(.horizontal, Theme.Space.inner)
+                            .frame(minHeight: 40)
+                            .background(Theme.surfaceMuted)
+                            .clipShape(Capsule())
                     }
                     Spacer()
                     Menu {
@@ -248,77 +236,80 @@ struct WordsView: View {
                         }
                     } label: {
                         Label("المستوى: \(levelFilter)", systemImage: "line.3.horizontal.decrease.circle")
-                            .font(.caption.bold()).foregroundStyle(Theme.navy)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.primary)
+                            .padding(.horizontal, Theme.Space.inner)
+                            .frame(minHeight: 40)
+                            .background(Theme.surfaceMuted)
+                            .clipShape(Capsule())
                     }
                 }
                 if filtered.isEmpty {
-                    Text(store.personalWords.isEmpty
-                         ? "لا كلمات بعد. اضغط أي كلمة في جملة درس، أو اسأل عن كلمة في الخانة بالأعلى، وستُحفظ هنا بسياقها وتاريخها ومستواها."
-                         : "لا كلمات تطابق البحث أو الفلترة الحالية.")
-                        .font(.subheadline).foregroundStyle(Theme.muted)
+                    EmptyStateView(
+                        symbol: store.personalWords.isEmpty
+                            ? "text.book.closed.fill" : "magnifyingglass",
+                        title: store.personalWords.isEmpty
+                            ? "لا كلمات بعد" : "لا نتائج مطابقة",
+                        message: store.personalWords.isEmpty
+                            ? "اضغط أي كلمة في جملة درس، أو اسأل عن كلمة في الخانة بالأعلى، وستُحفظ هنا بسياقها وتاريخها ومستواها."
+                            : "لا كلمات تطابق البحث أو الفلترة الحالية. جرّب كلمة أخرى أو غيّر الفلتر.")
                 } else {
                     Text("يعرض \(filtered.count) من \(store.personalWords.count) كلمة.")
                         .font(.caption).foregroundStyle(Theme.muted)
                     ForEach(filtered) { word in
-                        NavigationLink {
-                            WordDetailView(wordID: word.id)
-                        } label: {
-                            wordRow(word)
-                        }
-                        .buttonStyle(.plain)
+                        wordRow(word)
                     }
                 }
             }
-        }
-    }
-
-    private func chip(_ title: String, selected: Bool,
-                      action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.caption.bold())
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .foregroundStyle(selected ? .white : Theme.navy)
-                .background(selected ? Theme.navy : Theme.surfaceMuted.opacity(0.6))
-                .clipShape(Capsule())
         }
     }
 
     private func wordRow(_ word: PersonalWord) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    EnglishText(text: word.word, font: .headline, color: Theme.navy)
-                    if !word.level.isEmpty {
-                        Text(word.level).font(.caption.bold()).foregroundStyle(Theme.muted)
-                            .environment(\.layoutDirection, .leftToRight)
-                    }
-                }
-                Text(word.pendingMeaning ? "بانتظار المعنى — اضغط لإعادة المحاولة"
-                                         : word.meaningAR)
-                    .font(.subheadline)
-                    .foregroundStyle(word.pendingMeaning ? Theme.danger : Theme.ink)
-                Text("\(word.status.titleAR) • مراجعة: \(word.reviewDue.isEmpty ? "غير مجدولة" : word.reviewDue) • \(word.contexts.count) سياق")
-                    .font(.caption).foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            Button {
-                speech.speakSlowly(word.word)
+        HStack(alignment: .top, spacing: Theme.Space.inner) {
+            NavigationLink {
+                WordDetailView(wordID: word.id)
             } label: {
-                Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.navy)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: Theme.Space.row) {
+                        Text(word.word)
+                            .font(.headline)
+                            .foregroundStyle(Theme.primary)
+                            .environment(\.layoutDirection, .leftToRight)
+                        if !word.level.isEmpty {
+                            Text(word.level).font(.caption.weight(.bold))
+                                .foregroundStyle(Theme.muted)
+                                .environment(\.layoutDirection, .leftToRight)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.left")
+                            .font(.caption).foregroundStyle(Theme.muted)
+                    }
+                    Text(word.pendingMeaning ? "بانتظار المعنى — اضغط لإعادة المحاولة"
+                                             : word.meaningAR)
+                        .font(.subheadline)
+                        .foregroundStyle(word.pendingMeaning ? Theme.danger : Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("\(word.status.titleAR) • مراجعة: \(word.reviewDue.isEmpty ? "غير مجدولة" : word.reviewDue) • \(word.contexts.count) سياق")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("انطق \(word.word)")
+            IconButton(symbol: "speaker.wave.2.fill",
+                       label: "انطق \(word.word)") {
+                speech.speakSlowly(word.word)
+            }
         }
-        .padding(12)
-        .background(Theme.ivory)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(Theme.Space.inner)
+        .background(Theme.background)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous))
     }
 
     private var syncCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("تصدير واستيراد الكلمات").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "تصدير واستيراد الكلمات", symbol: "arrow.triangle.2.circlepath")
                 Text("صدّر قاعدة كلماتك JSON (حقول v3 نفسها في مزامنة التقدم) واستوردها في الموقع أو العكس. الاستيراد يدمج دون تكرار ودون حذف سياقاتك، ويقبل ملف تقدم كامل أو ملف كلمات فقط.")
                     .font(.caption).foregroundStyle(Theme.muted)
                 HStack(spacing: 12) {
@@ -345,7 +336,7 @@ struct WordDetailContent: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    EnglishText(text: word.word, font: .title2.bold(), color: Theme.navy)
+                    EnglishText(text: word.word, font: .title2.bold(), color: Theme.primary)
                     HStack(spacing: 8) {
                         if !word.ipa.isEmpty {
                             Text(word.ipa).font(.subheadline).foregroundStyle(Theme.muted)
@@ -353,7 +344,7 @@ struct WordDetailContent: View {
                         }
                         if !word.partOfSpeechAR.isEmpty {
                             Text(word.partOfSpeechAR).font(.caption.bold())
-                                .foregroundStyle(Theme.navy)
+                                .foregroundStyle(Theme.primary)
                         }
                         if !word.level.isEmpty {
                             Text("مستوى \(word.level)").font(.caption)
@@ -362,29 +353,16 @@ struct WordDetailContent: View {
                     }
                 }
                 Spacer()
-                Button {
+                IconButton(symbol: "speaker.wave.2.fill", label: "انطق الكلمة") {
                     speech.speakSlowly(word.word)
-                } label: {
-                    Image(systemName: "speaker.wave.2.fill")
-                        .foregroundStyle(Theme.navy)
-                        .frame(width: 40, height: 40)
-                        .background(Theme.navy.opacity(0.14))
-                        .clipShape(Circle())
                 }
-                .accessibilityLabel("انطق الكلمة")
                 if !word.audioURL.isEmpty, let url = URL(string: word.audioURL) {
-                    Button {
+                    IconButton(symbol: "play.fill",
+                               label: "تشغيل نطق القاموس المسجل") {
                         let player = AVPlayer(url: url)
                         audioPlayer = player
                         player.play()
-                    } label: {
-                        Image(systemName: "play.circle.fill")
-                            .foregroundStyle(Theme.navy)
-                            .frame(width: 40, height: 40)
-                            .background(Theme.surfaceMuted)
-                            .clipShape(Circle())
                     }
-                    .accessibilityLabel("تشغيل نطق القاموس المسجل")
                 }
             }
             if word.pendingMeaning {
@@ -396,11 +374,11 @@ struct WordDetailContent: View {
             }
             if !word.exampleEN.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("مثال").font(.caption.bold()).foregroundStyle(Theme.navy)
-                    HStack(alignment: .top, spacing: 8) {
-                        Button { speech.speakNaturally(word.exampleEN) } label: {
-                            Image(systemName: "speaker.wave.2.fill")
-                                .foregroundStyle(Theme.navy)
+                    Text("مثال").font(.caption.bold()).foregroundStyle(Theme.primary)
+                    HStack(alignment: .top, spacing: Theme.Space.row) {
+                        IconButton(symbol: "speaker.wave.2.fill",
+                                   label: "استمع إلى المثال") {
+                            speech.speakNaturally(word.exampleEN)
                         }
                         EnglishText(text: word.exampleEN, font: .body)
                     }
@@ -421,13 +399,13 @@ struct WordDetailContent: View {
                     chipList(title: "تصريفات وعائلة الكلمة", items: word.forms)
                     if word.formsAreSuggested {
                         Text("تصريفات مقترحة بقواعد منتظمة — تحقق منها، فقد تكون الكلمة شاذة.")
-                            .font(.caption2).foregroundStyle(Theme.muted)
+                            .font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
             }
             if !word.note.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("ملاحظتك").font(.caption.bold()).foregroundStyle(Theme.navy)
+                    Text("ملاحظتك").font(.caption.bold()).foregroundStyle(Theme.primary)
                     Text(word.note).font(.subheadline)
                 }
             }
@@ -443,12 +421,12 @@ struct WordDetailContent: View {
             }
             if !word.contexts.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("ظهرت لك في").font(.caption.bold()).foregroundStyle(Theme.navy)
+                    Text("ظهرت لك في").font(.caption.bold()).foregroundStyle(Theme.primary)
                     ForEach(Array(word.contexts.enumerated()), id: \.offset) { _, context in
                         VStack(alignment: .leading, spacing: 4) {
                             if !context.unitTitle.isEmpty || !context.level.isEmpty {
                                 Text("\(context.unitTitle) \(context.level.isEmpty ? "" : "• \(context.level)") • \(Self.dateText(context.date))")
-                                    .font(.caption2).foregroundStyle(Theme.muted)
+                                    .font(.caption).foregroundStyle(Theme.muted)
                             }
                             EnglishText(text: context.sentenceEN, font: .subheadline)
                             if !context.sentenceAR.isEmpty {
@@ -456,10 +434,10 @@ struct WordDetailContent: View {
                                     .foregroundStyle(Theme.muted)
                             }
                         }
-                        .padding(12)
+                        .padding(Theme.Space.inner)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.ivory)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(Theme.background)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous))
                     }
                 }
             }
@@ -468,7 +446,7 @@ struct WordDetailContent: View {
 
     private func chipList(title: String, items: [String]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption.bold()).foregroundStyle(Theme.navy)
+            Text(title).font(.caption.bold()).foregroundStyle(Theme.primary)
             EnglishText(text: items.joined(separator: "  •  "), font: .subheadline)
         }
     }
@@ -500,15 +478,21 @@ struct WordLookupSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if isLoading {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text("جارٍ جلب معنى «\(term)» وحفظها في كلماتك…")
-                                .font(.subheadline)
+                        Card {
+                            VStack(spacing: Theme.Space.inner) {
+                                ProgressView()
+                                Text("جارٍ جلب معنى «\(term)» وحفظها في كلماتك…")
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.muted)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, Theme.Space.section)
                         }
                     } else if let saved {
                         if alreadyExisted {
                             Text("هذه الكلمة محفوظة عندك من قبل — أضفنا سياق هذه الجملة إليها دون تكرارها.")
-                                .font(.subheadline).foregroundStyle(Theme.navy)
+                                .font(.subheadline).foregroundStyle(Theme.primary)
                         }
                         WordDetailContent(word: saved)
                         if !message.isEmpty {
@@ -538,7 +522,7 @@ struct WordLookupSheet: View {
                             WordDetailView(wordID: saved.id)
                         } label: {
                             Text("تعديل أو حذف من صفحة الكلمة")
-                                .font(.subheadline.bold()).foregroundStyle(Theme.navy)
+                                .font(.subheadline.bold()).foregroundStyle(Theme.primary)
                         }
                     }
                 }
@@ -601,33 +585,28 @@ struct WordAskSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("الكلمة دي معناها إيه؟")
-                        .font(.title3.bold()).foregroundStyle(Theme.navy)
+                        .font(.title3.bold()).foregroundStyle(Theme.primary)
                     Text("اكتب الكلمة أو العبارة الإنجليزية كما رأيتها. سنجلب معناها العربي ونطقها ومثالًا ومرادفاتها وتصريفاتها عند توفرها، ونحفظها تلقائيًا في «كلماتي» مع سياق هذا الدرس.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
                     if !context.sentenceEN.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("من هذه الجملة").font(.caption.bold())
-                                .foregroundStyle(Theme.navy)
+                                .foregroundStyle(Theme.primary)
                             EnglishText(text: context.sentenceEN, font: .subheadline)
                             if !context.sentenceAR.isEmpty {
                                 Text(context.sentenceAR).font(.caption)
                                     .foregroundStyle(Theme.muted)
                             }
                         }
-                        .padding(12)
+                        .padding(Theme.Space.inner)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.ivory)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(Theme.background)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous))
                     }
                     TextField("word or phrase", text: $term)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .padding(12)
-                        .background(Theme.card)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Theme.line, lineWidth: 1))
-                        .environment(\.layoutDirection, .leftToRight)
+                        .appField(english: true)
                     PrimaryButton(title: "اسأل واحفظ في كلماتي",
                                   symbol: "plus.circle",
                                   enabled: !term.trimmingCharacters(in: .whitespaces).isEmpty) {
@@ -694,13 +673,18 @@ struct WordDetailView: View {
                             draft = word
                             isEditing = true
                         }
-                        SecondaryButton(title: "حذف من كلماتي", symbol: "trash") {
+                        SecondaryButton(title: "حذف من كلماتي", symbol: "trash",
+                                        destructive: true) {
                             confirmingDelete = true
                         }
                     }
                 } else {
-                    Text("هذه الكلمة لم تعد موجودة في قاعدتك.")
-                        .font(.subheadline).foregroundStyle(Theme.muted)
+                    Card {
+                        EmptyStateView(
+                            symbol: "text.book.closed.fill",
+                            title: "الكلمة غير موجودة",
+                            message: "هذه الكلمة لم تعد موجودة في قاعدتك. ارجع إلى «كلماتي» لاختيار كلمة أخرى.")
+                    }
                 }
             }
             .padding(16)
@@ -722,7 +706,7 @@ struct WordDetailView: View {
     private var editForm: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Text("تعديل").font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "تعديل الكلمة", symbol: "pencil")
                 editField("الكلمة بالإنجليزية", text: draftBinding(\.word), english: true)
                 editField("المعنى بالعربي", text: draftBinding(\.meaningAR))
                 editField("النطق IPA", text: draftBinding(\.ipa), english: true)
@@ -730,19 +714,12 @@ struct WordDetailView: View {
                 editField("مثال بالإنجليزية", text: draftBinding(\.exampleEN), english: true)
                 editField("ترجمة المثال", text: draftBinding(\.exampleAR))
                 editField("ملاحظتك", text: draftBinding(\.note))
-                Text("حالة الحفظ").font(.caption.bold()).foregroundStyle(Theme.navy)
+                Text("حالة الحفظ").font(.caption.bold()).foregroundStyle(Theme.primary)
                 HStack(spacing: 8) {
                     ForEach(WordLearningStatus.allCases, id: \.rawValue) { status in
-                        Button {
+                        ChoiceChip(title: status.titleAR,
+                                   selected: draft?.status == status) {
                             draft?.status = status
-                        } label: {
-                            Text(status.titleAR)
-                                .font(.caption.bold())
-                                .padding(.horizontal, 12).padding(.vertical, 8)
-                                .foregroundStyle(draft?.status == status ? .white : Theme.navy)
-                                .background(draft?.status == status
-                                            ? Theme.navy : Theme.surfaceMuted.opacity(0.6))
-                                .clipShape(Capsule())
                         }
                     }
                 }
@@ -778,13 +755,10 @@ struct WordDetailView: View {
     private func editField(_ title: String, text: Binding<String>,
                            english: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption.bold()).foregroundStyle(Theme.navy)
+            Text(title).font(.caption.bold()).foregroundStyle(Theme.primary)
             TextField(title, text: text, axis: .vertical)
                 .lineLimit(1...3)
-                .padding(12)
-                .background(Theme.ivory)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .environment(\.layoutDirection, english ? .leftToRight : .rightToLeft)
+                .appField(english: english)
         }
     }
 
@@ -835,8 +809,10 @@ struct FlashcardsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if store.personalWords.isEmpty {
                     Card {
-                        Text("لا كلمات في قاعدتك بعد. أضف كلمات من الدروس أو من خانة «الكلمة دي معناها إيه؟» ثم عد للمراجعة.")
-                            .font(.subheadline).foregroundStyle(Theme.muted)
+                        EmptyStateView(
+                            symbol: "rectangle.stack.fill",
+                            title: "لا كلمات للمراجعة بعد",
+                            message: "أضف كلمات من الدروس أو من خانة «الكلمة دي معناها إيه؟» ثم عد للمراجعة.")
                     }
                 } else if let current {
                     Text("بطاقة \(index + 1) من \(queue.count) — حاول تذكّر المعنى قبل كشفه.")
@@ -844,7 +820,7 @@ struct FlashcardsView: View {
                     Card {
                         VStack(alignment: .leading, spacing: 12) {
                             EnglishText(text: current.word,
-                                        font: .largeTitle.bold(), color: Theme.navy)
+                                        font: .largeTitle.bold(), color: Theme.primary)
                             HStack(spacing: 12) {
                                 if !current.ipa.isEmpty {
                                     Text(current.ipa).font(.subheadline)
@@ -855,8 +831,14 @@ struct FlashcardsView: View {
                                     speech.speakSlowly(current.word)
                                 } label: {
                                     Label("انطقها", systemImage: "speaker.wave.2.fill")
-                                        .font(.caption.bold()).foregroundStyle(Theme.navy)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(Theme.primary)
+                                        .padding(.horizontal, Theme.Space.inner)
+                                        .frame(minHeight: 40)
+                                        .background(Theme.surfaceMuted)
+                                        .clipShape(Capsule())
                                 }
+                                .buttonStyle(.plain)
                             }
                             if let context = current.contexts.first {
                                 EnglishText(text: context.sentenceEN,
@@ -897,7 +879,7 @@ struct FlashcardsView: View {
                                         .font(.subheadline.bold())
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 12)
-                                        .foregroundStyle(grade == .again ? .white : Theme.navy)
+                                        .foregroundStyle(grade == .again ? .white : Theme.primary)
                                         .background(grade == .again
                                                     ? Theme.danger : Theme.surfaceMuted)
                                         .clipShape(RoundedRectangle(cornerRadius: 12,
@@ -909,10 +891,10 @@ struct FlashcardsView: View {
                 } else {
                     Card {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("انتهت مراجعة اليوم")
-                                .font(.headline).foregroundStyle(Theme.navy)
-                            Text("راجعت \(gradedCount) بطاقة. الكلمات التي نسيتها تعود غدًا، والتي تذكّرتها تتباعد مراجعتها حتى ٣٠ يومًا.")
-                                .font(.subheadline).foregroundStyle(Theme.muted)
+                            EmptyStateView(
+                                symbol: "checkmark.circle.fill",
+                                title: "انتهت مراجعة اليوم",
+                                message: "راجعت \(gradedCount) بطاقة. الكلمات التي نسيتها تعود غدًا، والتي تذكّرتها تتباعد مراجعتها حتى 30 يومًا.")
                             SecondaryButton(title: "مراجعة كل الكلمات من جديد",
                                             symbol: "arrow.clockwise") {
                                 startQueue(all: true)
@@ -975,8 +957,10 @@ struct WordQuizView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if usable.isEmpty {
                     Card {
-                        Text("الاختبار يحتاج كلمات لها معنى محفوظ. أضف كلمات من الدروس أو اسأل عن كلمة، ثم عد هنا.")
-                            .font(.subheadline).foregroundStyle(Theme.muted)
+                        EmptyStateView(
+                            symbol: "checkmark.circle.fill",
+                            title: "الاختبار يحتاج كلمات بمعنى محفوظ",
+                            message: "أضف كلمات من الدروس أو اسأل عن كلمة، ثم عد هنا.")
                     }
                 } else if questions.indices.contains(index) {
                     let question = questions[index]
@@ -985,12 +969,12 @@ struct WordQuizView: View {
                     Card {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(question.promptAR).font(.headline)
-                                .foregroundStyle(Theme.navy)
+                                .foregroundStyle(Theme.primary)
                             if !question.promptEN.isEmpty {
-                                HStack(spacing: 8) {
-                                    Button { speech.speakSlowly(question.promptEN) } label: {
-                                        Image(systemName: "speaker.wave.2.fill")
-                                            .foregroundStyle(Theme.navy)
+                                HStack(spacing: Theme.Space.row) {
+                                    IconButton(symbol: "speaker.wave.2.fill",
+                                               label: "انطق الكلمة") {
+                                        speech.speakSlowly(question.promptEN)
                                     }
                                     EnglishText(text: question.promptEN,
                                                 font: .title3.weight(.semibold))
@@ -1000,11 +984,7 @@ struct WordQuizView: View {
                                 TextField("اكتب الكلمة بالإنجليزية", text: $typed)
                                     .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()
-                                    .padding(12)
-                                    .background(Theme.ivory)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12,
-                                                                style: .continuous))
-                                    .environment(\.layoutDirection, .leftToRight)
+                                    .appField(english: true)
                                     .disabled(chosen != nil)
                                 if chosen == nil {
                                     PrimaryButton(title: "تحقق", symbol: "checkmark",
@@ -1024,11 +1004,15 @@ struct WordQuizView: View {
                                                 .multilineTextAlignment(.leading)
                                             Spacer()
                                         }
-                                        .padding(12)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .background(Theme.ivory)
-                                        .clipShape(RoundedRectangle(cornerRadius: 12,
+                                        .padding(Theme.Space.inner)
+                                        .frame(maxWidth: .infinity, minHeight: Theme.controlHeight,
+                                               alignment: .leading)
+                                        .background(optionBackground(option, question))
+                                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.inner,
                                                                     style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.inner,
+                                                                  style: .continuous)
+                                            .stroke(optionBorder(option, question), lineWidth: 1))
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -1053,12 +1037,12 @@ struct WordQuizView: View {
                 } else {
                     Card {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("نتيجة الاختبار: \(score) من \(questions.count) صحيحة")
-                                .font(.headline).foregroundStyle(Theme.navy)
-                            Text(score == questions.count && !questions.isEmpty
-                                 ? "حفظ ممتاز لهذه المجموعة. راجعها بالبطاقات لتثبيتها على فترات متباعدة."
-                                 : "الكلمات التي أخطأت فيها عادت لمراجعة قريبة. درّبها بالبطاقات ثم أعد الاختبار.")
-                                .font(.subheadline).foregroundStyle(Theme.muted)
+                            EmptyStateView(
+                                symbol: "checkmark.circle.fill",
+                                title: "نتيجة الاختبار: \(score) من \(questions.count) صحيحة",
+                                message: score == questions.count && !questions.isEmpty
+                                    ? "حفظ ممتاز لهذه المجموعة. راجعها بالبطاقات لتثبيتها على فترات متباعدة."
+                                    : "الكلمات التي أخطأت فيها عادت لمراجعة قريبة. درّبها بالبطاقات ثم أعد الاختبار.")
                             SecondaryButton(title: "اختبار جديد", symbol: "arrow.clockwise") {
                                 startQuiz()
                             }
@@ -1086,8 +1070,22 @@ struct WordQuizView: View {
         return "circle"
     }
 
+    private func optionBackground(_ option: String, _ question: QuizQuestion) -> Color {
+        guard let chosen else { return Theme.background }
+        if option == question.answer { return Theme.successSurface }
+        if option == chosen { return Theme.dangerSurface }
+        return Theme.background
+    }
+
+    private func optionBorder(_ option: String, _ question: QuizQuestion) -> Color {
+        guard let chosen else { return Theme.line }
+        if option == question.answer { return Theme.success.opacity(0.5) }
+        if option == chosen { return Theme.danger.opacity(0.5) }
+        return Theme.line
+    }
+
     private func optionColor(_ option: String, _ question: QuizQuestion) -> Color {
-        guard let chosen else { return Theme.navy }
+        guard let chosen else { return Theme.primary }
         if option == question.answer { return Theme.success }
         if option == chosen { return Theme.danger }
         return Theme.muted

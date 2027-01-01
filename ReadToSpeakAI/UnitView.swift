@@ -47,10 +47,10 @@ struct UnitView: View {
                         .font(.caption.bold()).foregroundStyle(Theme.success)
                 } else if store.progress(for: unit).isComplete {
                     Label("مكتملة", systemImage: "checkmark.circle.fill")
-                        .font(.caption.bold()).foregroundStyle(Theme.navy)
+                        .font(.caption.bold()).foregroundStyle(Theme.primary)
                 }
             }
-            EnglishText(text: unit.titleEN, font: .title2.bold(), color: Theme.navy)
+            EnglishText(text: unit.titleEN, font: .title2.bold(), color: Theme.primary)
             Text("\(unit.titleAR) • \(unit.wordCount) كلمة • \(unit.vocabulary.count) كلمات نشطة")
                 .font(.subheadline).foregroundStyle(Theme.muted)
             Text("اضغط أي كلمة في جمل الدرس لتعرف معناها وتُحفظ في «كلماتي» بسياقها، وتحت كل جملة معناها بالعربي.")
@@ -63,11 +63,10 @@ struct UnitView: View {
     private var canDoCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                Label("هدف الوحدة (Can-do)", systemImage: "target")
-                    .font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "هدف الوحدة (Can-do)", symbol: "target")
                 Text(unit.syllabus.canDoAR).font(.subheadline)
                 Text(unit.level.equivalentsAR)
-                    .font(.caption2).foregroundStyle(Theme.muted)
+                    .font(.caption).foregroundStyle(Theme.muted)
             }
         }
     }
@@ -84,8 +83,8 @@ struct UnitView: View {
                         }
                         .frame(width: 74)
                         .padding(.vertical, 8)
-                        .foregroundStyle(step == item ? .white : Theme.navy)
-                        .background(step == item ? Theme.navy : Theme.card)
+                        .foregroundStyle(step == item ? .white : Theme.primary)
+                        .background(step == item ? Theme.primary : Theme.card)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .stroke(Theme.line.opacity(0.4), lineWidth: 1))
@@ -127,13 +126,13 @@ struct UnitView: View {
     private func taskBox(title: String, symbol: String, text: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(title, systemImage: symbol)
-                .font(.subheadline.bold()).foregroundStyle(Theme.navy)
+                .font(.subheadline.bold()).foregroundStyle(Theme.primary)
             Text(text).font(.subheadline).foregroundStyle(Theme.ink)
         }
-        .padding(12)
+        .padding(Theme.Space.inner)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.ivory)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Theme.background)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous))
     }
 
     // MARK: Listen
@@ -141,8 +140,7 @@ struct UnitView: View {
     private var listenStep: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Label("1) استمع أولًا دون قراءة، ثم استمع وأنت تتابع النص", systemImage: "ear.fill")
-                    .font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "1) استمع أولًا دون قراءة، ثم استمع وأنت تتابع النص", symbol: "ear.fill")
                 taskBox(title: "مهمة الاستماع", symbol: "ear.badge.waveform",
                         text: unit.syllabus.listeningTaskAR)
                 MeaningsToggle(visible: $meaningsVisible)
@@ -185,8 +183,7 @@ struct UnitView: View {
         let index = min(shadowIndex, max(sentences.count - 1, 0))
         return Card {
             VStack(alignment: .leading, spacing: 12) {
-                Label("2) قلّد كالظل: استمع للجملة وكرّرها فورًا بنفس الإيقاع", systemImage: "person.wave.2.fill")
-                    .font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "2) قلّد كالظل: استمع للجملة وكرّرها فورًا بنفس الإيقاع", symbol: "person.wave.2.fill")
                 taskBox(title: "تركيز النطق في هذه الوحدة", symbol: "waveform",
                         text: unit.syllabus.pronunciationAR)
                 Text("الجملة \(index + 1) من \(sentences.count)")
@@ -201,7 +198,7 @@ struct UnitView: View {
                             sentenceAR: SentenceMeanings.meaning(unitID: unit.id,
                                                                  sentenceIndex: index) ?? "",
                             unit: unit),
-                        font: .title3.weight(.semibold), color: Theme.navy,
+                        font: .title3.weight(.semibold), color: Theme.primary,
                         meaningsVisible: meaningsVisible)
                     MeaningsToggle(visible: $meaningsVisible)
                     HStack(spacing: 8) {
@@ -228,8 +225,7 @@ struct UnitView: View {
     private var readAloudStep: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Label("3) اقرأ النص كاملًا بصوت عالٍ وسجّل صوتك", systemImage: "mic.fill")
-                    .font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "3) اقرأ النص كاملًا بصوت عالٍ وسجّل صوتك", symbol: "mic.fill")
                 MeaningsToggle(visible: $meaningsVisible)
                 ForEach(Array(unit.sentences.enumerated()), id: \.offset) { index, sentence in
                     SentenceBlock(
@@ -247,7 +243,7 @@ struct UnitView: View {
                     store.recordAnalysis(result, unit: unit)
                 }
                 Text("يُطلب إذن الميكروفون ثم إذن التعرف على الكلام قبل التسجيل. رفض إذن التعرف لا يمنعك من التسجيل والاستماع والمقارنة بنفسك.")
-                    .font(.caption2).foregroundStyle(Theme.muted)
+                    .font(.caption).foregroundStyle(Theme.muted)
             }
         }
     }
@@ -257,27 +253,21 @@ struct UnitView: View {
     private var vocabularyStep: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Label("4) فعّل الكلمات: انطقها، واصنع جملة من عندك لكل كلمة", systemImage: "text.book.closed.fill")
-                    .font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "4) فعّل الكلمات: انطقها، واصنع جملة من عندك لكل كلمة", symbol: "text.book.closed.fill")
                 taskBox(title: "تركيز القواعد في هذه الوحدة", symbol: "textformat.abc",
                         text: unit.syllabus.grammarAR)
                 ForEach(unit.vocabulary) { item in
                     HStack(alignment: .top, spacing: 12) {
-                        Button {
+                        IconButton(symbol: "speaker.wave.2.fill",
+                                   label: "انطق \(item.word)") {
                             speech.speakNaturally("\(item.word). \(item.phrase).")
-                        } label: {
-                            Image(systemName: "speaker.wave.2.fill")
-                                .foregroundStyle(Theme.navy)
-                                .frame(width: 36, height: 36)
-                                .background(Theme.navy.opacity(0.14))
-                                .clipShape(Circle())
                         }
                         VStack(alignment: .leading, spacing: 4) {
                             TappableSentence(
                                 sentence: item.word,
                                 context: WordContext.make(
                                     sentenceEN: item.phrase, unit: unit),
-                                font: .headline, color: Theme.navy)
+                                font: .headline, color: Theme.primary)
                             Text(item.meaningAR).font(.subheadline)
                             TappableSentence(
                                 sentence: item.phrase,
@@ -287,7 +277,7 @@ struct UnitView: View {
                             if let mastery = store.vocabMastery[item.word], mastery > 0 {
                                 Text("إتقان: \(mastery)/5"
                                      + (store.reviewDue[item.word].map { " • مراجعة: \($0)" } ?? ""))
-                                    .font(.caption2).foregroundStyle(Theme.navy)
+                                    .font(.caption).foregroundStyle(Theme.primary)
                             }
                         }
                         Spacer()
@@ -298,12 +288,15 @@ struct UnitView: View {
                                   ? "checkmark.circle.fill" : "circle")
                                 .font(.title3)
                                 .foregroundStyle(store.knownWords.contains(item.word) ? Theme.success : Theme.muted)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Circle())
                         }
+                        .buttonStyle(.plain)
                         .accessibilityLabel("أتقنت هذه الكلمة")
                     }
-                    .padding(12)
-                    .background(Theme.ivory)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(Theme.Space.inner)
+                    .background(Theme.background)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous))
                 }
                 Text("علّم ✓ فقط عندما تستطيع استخدام الكلمة في جملة من عندك دون النظر إلى معناها. الإتقان يُبنى بالاستخدام المتكرر عبر مراجعات متباعدة.")
                     .font(.caption).foregroundStyle(Theme.muted)
@@ -316,8 +309,7 @@ struct UnitView: View {
     private var speakStep: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                Label("5) تحدّث واكتب: أجب بصوت عالٍ، ثم اكتب خلاصة إجابتك", systemImage: "bubble.left.fill")
-                    .font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "5) تحدّث واكتب: أجب بصوت عالٍ، ثم اكتب خلاصة إجابتك", symbol: "bubble.left.fill")
                 taskBox(title: "مهمة المحادثة", symbol: "bubble.left.and.bubble.right.fill",
                         text: unit.syllabus.speakingTaskAR)
                 MeaningsToggle(visible: $meaningsVisible)
@@ -342,12 +334,12 @@ struct UnitView: View {
                                   ), axis: .vertical)
                             .lineLimit(2...4)
                             .padding(12)
-                            .background(Theme.ivory)
+                            .background(Theme.background)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .environment(\.layoutDirection, .leftToRight)
                     }
                     .padding(12)
-                    .background(Color.white)
+                    .background(Theme.card)
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .stroke(Theme.line.opacity(0.35), lineWidth: 1))
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -365,7 +357,7 @@ struct UnitView: View {
                           ), axis: .vertical)
                     .lineLimit(4...10)
                     .padding(12)
-                    .background(Theme.ivory)
+                    .background(Theme.background)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .environment(\.layoutDirection, .leftToRight)
                 Text("عدد كلمات كتابتك: \(store.writingAnswer(for: unit).split(separator: " ").count)")
@@ -380,14 +372,13 @@ struct UnitView: View {
         let progress = store.progress(for: unit)
         return Card {
             VStack(alignment: .leading, spacing: 12) {
-                Label("6) راجع واختم بصوت عالٍ", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.headline).foregroundStyle(Theme.navy)
+                SectionHeader(title: "6) راجع واختم بصوت عالٍ", symbol: "arrow.triangle.2.circlepath")
                 Text(unit.reviewPromptAR).font(.body)
                 taskBox(title: "خطة المراجعة المتباعدة", symbol: "calendar.badge.clock",
                         text: unit.syllabus.reviewPlanAR)
                 Divider()
                 Text("تذكّر الكلمات النشطة دون النظر إلى معانيها:")
-                    .font(.subheadline.bold()).foregroundStyle(Theme.navy)
+                    .font(.subheadline.bold()).foregroundStyle(Theme.primary)
                 ForEach(unit.vocabulary) { item in
                     HStack {
                         TappableSentence(

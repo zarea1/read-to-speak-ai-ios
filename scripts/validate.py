@@ -43,21 +43,24 @@ for rel in [
     "ReadToSpeakAI/Assets.xcassets/ConversationPhoto.imageset/ConversationPhoto.jpg",
     "ReadToSpeakAI/Assets.xcassets/ConversationPhoto.imageset/Contents.json",
     "ReadToSpeakAI/Assets.xcassets/AppIcon.appiconset/Contents.json",
+    "ReadToSpeakAI/Assets.xcassets/LogoMark.imageset/LogoMark.png",
+    "ReadToSpeakAI/Assets.xcassets/LogoMark.imageset/Contents.json",
+    "ReadToSpeakAI/Assets.xcassets/LaunchBackground.colorset/Contents.json",
 ]:
     check((ROOT / rel).exists(), f"exists {rel}")
 
 # project.yml: هوية وإصدار وأذونات
 yml = (ROOT / "project.yml").read_text(encoding="utf-8")
 check("com.ahmed.readtospeakai" in yml, "bundle id com.ahmed.readtospeakai")
-check('MARKETING_VERSION: "1.2.0"' in yml, "marketing version 1.2.0")
-check('CURRENT_PROJECT_VERSION: "3"' in yml, "build 3")
+check('MARKETING_VERSION: "1.3.0"' in yml, "marketing version 1.3.0")
+check('CURRENT_PROJECT_VERSION: "4"' in yml, "build 4")
 check("NSMicrophoneUsageDescription" in yml, "microphone usage description")
 check("NSSpeechRecognitionUsageDescription" in yml, "speech recognition usage description")
 
 # workflow
 wf = (ROOT / ".github/workflows/build-unsigned-ipa.yml").read_text(encoding="utf-8")
 check("macos-" in wf, "workflow runs on macOS")
-check("ReadToSpeakAI-v1.2.0-build3-unsigned.ipa" in wf, "IPA name ReadToSpeakAI-v1.2.0-build3-unsigned.ipa")
+check("ReadToSpeakAI-v1.3.0-build4-unsigned.ipa" in wf, "IPA name ReadToSpeakAI-v1.3.0-build4-unsigned.ipa")
 check("test_wordbank.py" in wf, "workflow runs word-bank tests")
 check("upload-artifact" in wf, "workflow uploads artifact")
 check("CODE_SIGNING_ALLOWED=NO" in wf, "unsigned build")
@@ -142,7 +145,7 @@ for token in ["flexibleData", "completed_steps", "normalizedScore",
 views_all = read("ReadToSpeakAI/Views.swift") + read("ReadToSpeakAI/UnitView.swift")
 check("/ 42" not in views_all and "42 وحدة" not in views_all,
       "no hardcoded 42-unit counts in views")
-check("1.2.0" in views_all, "about shows 1.2.0")
+check("1.3.0 (بناء 4)" in views_all, "about shows 1.3.0 build 4")
 
 
 # معاني الجمل: كل جملة تدريب لها معنى عربي بعدد مطابق
@@ -206,14 +209,15 @@ ui_files = ["Theme.swift", "Views.swift", "UnitView.swift", "PracticeViews.swift
             "SentenceViews.swift", "WordBankViews.swift"]
 ui = "".join(read(f"ReadToSpeakAI/{name}") for name in ui_files)
 for banned in ["Gradient", ".italic", "smallCaps", "sparkles", "star.fill",
-               "AI-powered", "Theme.turquoise", "Theme.gold", "navySoft",
+               "AI-powered", "Theme.turquoise", "Theme.gold", "navySoft", "Theme.navy",
+               "#0B3556", "#F4F6F8", "#E9EEF2", "#D7DEE6", "#546575", "#16222E",
                "Color.purple", "Color.orange", ".shadow("]:
     check(banned not in ui, f"design: no {banned}")
 check(ui.count("withAnimation") <= 1,
       f"design: at most one explicit animation (found {ui.count('withAnimation')})")
 check("HeroReading" in ui and "ConversationPhoto" in ui,
       "design: real photos used (HeroReading + ConversationPhoto)")
-check("هذا التطبيق للبالغين الذين يتعلمون الإنجليزية" in ui,
+check("للبالغين الذين يتعلمون الإنجليزية من مستوى A2 إلى C2" in ui,
       "design: first sentence says what the app does and for whom")
 spacing_values = sorted(set(re.findall(r"spacing: (\d+)", ui)))
 check(set(spacing_values) <= {"0", "2", "4", "8", "12", "16"},
@@ -221,6 +225,43 @@ check(set(spacing_values) <= {"0", "2", "4", "8", "12", "16"},
 padding_values = sorted(set(re.findall(r"\.padding\((?:\.\w+, )?(\d+)\)", ui)))
 check(set(padding_values) <= {"4", "8", "12", "16"},
       f"design: padding scale 4/8/12/16 only (found {padding_values})")
+
+# هوية v1.3.0 الموحدة مع الموقع: بترولي/عاجي/دافئ، ذهبي في اللوجو فقط
+for token in ["#0B4F5C", "#07333D", "#0E6B7A", "#E1EEF0", "#FAF7F0",
+              "#F0EBE0", "#E2DCCF", "#5F6E75", "#17262D", "#C9A227",
+              "Theme.primary", "primaryDark", "primarySurface", "logoGold",
+              "من القراءة إلى التحدث"]:
+    check(token in ui, f"identity: {token}")
+check(ui.count("logoGold") >= 2 and all(
+    "logoGold" not in read(f"ReadToSpeakAI/{name}")
+    for name in ui_files if name != "Theme.swift"),
+    "identity: gold only inside the logo (Theme.swift)")
+_accent = read("ReadToSpeakAI/Assets.xcassets/AccentColor.colorset/Contents.json")
+_launch = read("ReadToSpeakAI/Assets.xcassets/LaunchBackground.colorset/Contents.json")
+check('"0.310"' in _accent and '"0.361"' in _accent,
+      "identity: AccentColor is petrol #0B4F5C")
+check('"0.980"' in _launch and '"0.969"' in _launch and '"0.941"' in _launch,
+      "identity: LaunchBackground is warm ivory #FAF7F0")
+# هوية v1.3.0: شعار واحد في الأيقونة والبداية والترويسة ومكونات موحدة
+for token in ["LogoMark", "LogoTile", "BrandTitle", "SplashView",
+              "SectionHeader", "ChoiceChip", "IconButton", "EmptyStateView",
+              "ErrorBanner", "MetricRow", "ProgressTrack", "appField"]:
+    check(token in ui, f"design system: {token}")
+check(ui.count("brandToolbar(") >= 5,
+      f"design: brand header on main tabs (found {ui.count('brandToolbar(')})")
+check("UILaunchScreen" in yml and "LogoMark" in yml and "LaunchBackground" in yml,
+      "design: launch screen carries the logo")
+check("preferredColorScheme(.light)" in ui, "design: fixed light identity")
+check("askContext" not in ui, "no undefined askContext (conversation word button)")
+check(".caption2" not in ui, "design: no 11pt caption2 essential text")
+check("suffix(56)" in ui, "recording waveform fits screen width")
+import hashlib as _hashlib
+_icon_hash = _hashlib.sha256(
+    (ROOT / "ReadToSpeakAI/Assets.xcassets/AppIcon.appiconset/icon-1024.png").read_bytes()
+).hexdigest()
+check(_icon_hash == "ccbc226f553e30fed0d8a1786315633d4c040d1b0b087afaa659475ff02c5bed",
+      f"design: unified petrol/ivory/gold v1.3.0 icon hash (found {_icon_hash[:12]}…)")
+check(_icon_hash in wf, "workflow verifies the same icon hash")
 
 # لا أسرار
 secret_re = re.compile(
@@ -240,7 +281,9 @@ for rel in ["ReadToSpeakAI/Assets.xcassets/Contents.json",
             "ReadToSpeakAI/Assets.xcassets/AppIcon.appiconset/Contents.json",
             "ReadToSpeakAI/Assets.xcassets/AccentColor.colorset/Contents.json",
             "ReadToSpeakAI/Assets.xcassets/HeroReading.imageset/Contents.json",
-            "ReadToSpeakAI/Assets.xcassets/ConversationPhoto.imageset/Contents.json"]:
+            "ReadToSpeakAI/Assets.xcassets/ConversationPhoto.imageset/Contents.json",
+            "ReadToSpeakAI/Assets.xcassets/LogoMark.imageset/Contents.json",
+            "ReadToSpeakAI/Assets.xcassets/LaunchBackground.colorset/Contents.json"]:
     try:
         json.loads((ROOT / rel).read_text(encoding="utf-8"))
         check(True, f"valid JSON {rel}")

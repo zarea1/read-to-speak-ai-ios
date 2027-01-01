@@ -7,34 +7,35 @@ struct LevelMeterView: View {
     let level: Double
     let waveform: [Float]
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 2) {
-                ForEach(Array(waveform.enumerated()), id: \.offset) { _, sample in
-                    Capsule()
-                        .fill(sample > 0.75 ? Theme.danger
-                              : sample > 0.08 ? Theme.navy : Theme.surfaceMuted)
-                        .frame(width: 3, height: max(3, CGFloat(sample) * 44))
+        VStack(alignment: .leading, spacing: Theme.Space.row) {
+            GeometryReader { geo in
+                let samples = Array(waveform.suffix(56))
+                let slot = geo.size.width / 56
+                HStack(alignment: .center, spacing: 0) {
+                    ForEach(Array(samples.enumerated()), id: \.offset) { _, sample in
+                        Capsule()
+                            .fill(sample > 0.75 ? Theme.danger
+                                  : sample > 0.08 ? Theme.primary : Theme.surfaceMuted)
+                            .frame(width: max(2, slot - 2),
+                                   height: max(4, CGFloat(sample) * 44))
+                            .frame(width: slot)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer()
+                .frame(height: 46)
             }
             .frame(height: 46)
             .environment(\.layoutDirection, .leftToRight)
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.surfaceMuted.opacity(0.6)).frame(height: 8)
-                    Capsule().fill(level > 0.85 ? Theme.danger : Theme.navy)
-                        .frame(width: geo.size.width * CGFloat(min(1, level)), height: 8)
-                }
-            }
-            .frame(height: 8)
-            .environment(\.layoutDirection, .leftToRight)
+            .accessibilityHidden(true)
+            ProgressTrack(fraction: min(1, level))
             Text(levelHint)
-                .font(.caption2).foregroundStyle(Theme.muted)
+                .font(.caption).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
     private var levelHint: String {
         if level <= 0.02 { return "مستوى الصوت: لا يُسمع شيء تقريبًا — قرّب الهاتف وتحدث بصوت واضح." }
-        if level < 0.18 { return "مستوى الصوت: منخفض — ارفع صوتك قليلًا أو قرّب الهاتف (٢٠–٣٠ سم)." }
+        if level < 0.18 { return "مستوى الصوت: منخفض — ارفع صوتك قليلًا أو قرّب الهاتف (20–30 سم)." }
         if level > 0.85 { return "مستوى الصوت: عالٍ جدًا — ابتعد قليلًا حتى لا يتشوه الصوت." }
         return "مستوى الصوت: ممتاز، الميكروفون يسمعك بوضوح."
     }
@@ -68,15 +69,16 @@ struct RecordingPanel: View {
             }
             controls
             if let permissionNote {
-                Text(permissionNote).font(.caption).foregroundStyle(Theme.danger)
-                settingsButton
+                ErrorBanner(message: permissionNote,
+                            actionTitle: "فتح إعدادات التطبيق") { openSettings() }
             }
             if let info = recorder.infoMessage {
-                Text(info).font(.caption).foregroundStyle(Theme.navy)
+                Text(info).font(.caption).foregroundStyle(Theme.primary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let error = recorder.errorMessage {
-                Text(error).font(.caption).foregroundStyle(Theme.danger)
-                settingsButton
+                ErrorBanner(message: error,
+                            actionTitle: "فتح إعدادات التطبيق") { openSettings() }
             }
             if analyze { localePicker }
             if isAnalyzing {
@@ -86,24 +88,22 @@ struct RecordingPanel: View {
                 }
                 if !partialText.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("ما يُسمع حتى الآن:").font(.caption.bold()).foregroundStyle(Theme.navy)
+                        Text("ما يُسمع حتى الآن:").font(.caption.bold()).foregroundStyle(Theme.primary)
                         EnglishText(text: partialText, font: .subheadline, color: Theme.muted)
                     }
                 }
             }
             if let analysisError {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(analysisError).font(.subheadline).foregroundStyle(Theme.danger)
-                    HStack(spacing: 8) {
-                        if recorder.recordingURL != nil {
-                            SecondaryButton(title: "إعادة التحليل دون إعادة تسجيل",
-                                            symbol: "arrow.clockwise") {
-                                if let url = recorder.recordingURL {
-                                    Task { await runAnalysis(url: url) }
-                                }
-                            }
-                        }
-                        settingsButton
+                ErrorBanner(
+                    message: analysisError,
+                    actionTitle: recorder.recordingURL != nil
+                        ? "إعادة التحليل دون إعادة تسجيل" : "فتح إعدادات التطبيق",
+                    actionSymbol: recorder.recordingURL != nil
+                        ? "arrow.clockwise" : "gearshape.fill") {
+                    if let url = recorder.recordingURL {
+                        Task { await runAnalysis(url: url) }
+                    } else {
+                        openSettings()
                     }
                 }
             }
@@ -122,13 +122,13 @@ struct RecordingPanel: View {
         HStack(spacing: 8) {
             Circle()
                 .fill(recorder.state == .recording ? Theme.danger
-                      : recorder.isPlaying ? Theme.navy : Theme.muted)
+                      : recorder.isPlaying ? Theme.primary : Theme.muted)
                 .frame(width: 11, height: 11)
-            Text(recorder.state.titleAR).font(.subheadline.bold()).foregroundStyle(Theme.navy)
+            Text(recorder.state.titleAR).font(.subheadline.bold()).foregroundStyle(Theme.primary)
             Spacer()
             if recorder.isRecording || recorder.duration > 0 {
                 Text(RecorderService.formatTime(recorder.duration))
-                    .font(.headline.monospacedDigit()).foregroundStyle(Theme.navy)
+                    .font(.headline.monospacedDigit()).foregroundStyle(Theme.primary)
                     .environment(\.layoutDirection, .leftToRight)
             }
         }
@@ -200,38 +200,26 @@ struct RecordingPanel: View {
 
     private var localePicker: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Text("لغة التعرف:").font(.caption.bold()).foregroundStyle(Theme.navy)
+            HStack(spacing: Theme.Space.row) {
+                Text("لغة التعرف:").font(.caption.weight(.bold)).foregroundStyle(Theme.primary)
                 ForEach(["en-US", "en-GB"], id: \.self) { locale in
-                    Button {
+                    ChoiceChip(title: locale == "en-US" ? "أمريكية en-US" : "بريطانية en-GB",
+                               selected: store.recognitionLocale == locale) {
                         store.recognitionLocale = locale
-                    } label: {
-                        Text(locale == "en-US" ? "أمريكية en-US" : "بريطانية en-GB")
-                            .font(.caption.bold())
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .foregroundStyle(store.recognitionLocale == locale ? .white : Theme.navy)
-                            .background(store.recognitionLocale == locale
-                                        ? Theme.navy : Theme.surfaceMuted.opacity(0.6))
-                            .clipShape(Capsule())
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
             Text(Transcriber.supportsOnDevice(localeIdentifier: store.recognitionLocale)
                  ? "التعرف على الجهاز متاح لهذه اللغة، ومع فشله يجرب التطبيق خدمة Apple تلقائيًا."
                  : "التعرف على الجهاز غير متاح لهذه اللغة على هاتفك؛ سيستخدم التطبيق خدمة Apple (تحتاج إنترنت).")
-                .font(.caption2).foregroundStyle(Theme.muted)
+                .font(.caption).foregroundStyle(Theme.muted)
         }
     }
 
-    private var settingsButton: some View {
-        Button {
-            if let url = URL(string: UIApplication.openSettingsURLString) {
-                UIApplication.shared.open(url)
-            }
-        } label: {
-            Label("فتح إعدادات التطبيق", systemImage: "gearshape.fill")
-                .font(.caption.bold()).foregroundStyle(Theme.navy)
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
         }
     }
 
@@ -295,24 +283,24 @@ struct AnalysisView: View {
         VStack(alignment: .leading, spacing: 12) {
             Divider()
             VStack(alignment: .leading, spacing: 8) {
-                metricRow("الدرجة الشاملة", percent(analysis.overallScore),
+                MetricRow(label: "الدرجة الشاملة", value: percent(analysis.overallScore), meaning:
                           "ملخص الدقة والاكتمال والطلاقة في هذه المحاولة")
-                metricRow("الدقة", percent(analysis.accuracy),
+                MetricRow(label: "الدقة", value: percent(analysis.accuracy), meaning:
                           "نسبة كلمات النص التي نطقتها صحيحة أو قريبة صوتيًا")
-                metricRow("اكتمال النص", percent(analysis.completeness),
+                MetricRow(label: "اكتمال النص", value: percent(analysis.completeness), meaning:
                           "نسبة كلمات النص التي وصلت إليها في قراءتك")
-                metricRow("طلاقة تقريبية", percent(analysis.fluency),
+                MetricRow(label: "طلاقة تقريبية", value: percent(analysis.fluency), meaning:
                           "تقدير من سرعتك ووقفاتك، وليس حكمًا نهائيًا")
-                metricRow("سرعة القراءة", "\(Int(analysis.wordsPerMinute)) كلمة/دقيقة",
+                MetricRow(label: "سرعة القراءة", value: "\(Int(analysis.wordsPerMinute)) كلمة/دقيقة", meaning:
                           "عدد الكلمات التي قرأتها في الدقيقة الواحدة")
-                metricRow("كلمات زائدة", "\(analysis.extraWords.count)",
+                MetricRow(label: "كلمات زائدة", value: "\(analysis.extraWords.count)", meaning:
                           "كلمات قلتها وهي ليست في النص الأصلي")
                 if let confidence = analysis.confidence {
-                    metricRow("ثقة التعرف", percent(confidence),
+                    MetricRow(label: "ثقة التعرف", value: percent(confidence), meaning:
                               "مدى ثقة نظام التعرف على الكلام بما سمعه")
                 }
                 if analysis.pauseCount > 0 {
-                    metricRow("وقفات طويلة", "\(analysis.pauseCount)",
+                    MetricRow(label: "وقفات طويلة", value: "\(analysis.pauseCount)", meaning:
                               "مرات توقفت فيها طويلًا أثناء القراءة")
                 }
             }
@@ -325,9 +313,9 @@ struct AnalysisView: View {
                         HStack(spacing: 8) {
                             EnglishText(text: "\(pair.target)  ←  heard: \(pair.heard)",
                                         font: .subheadline)
-                            Button { speech.speakSlowly(pair.target) } label: {
-                                Image(systemName: "speaker.wave.2.fill")
-                                    .foregroundStyle(Theme.navy)
+                            IconButton(symbol: "speaker.wave.2.fill",
+                                       label: "انطق \(pair.target)") {
+                                speech.speakSlowly(pair.target)
                             }
                         }
                     }
@@ -343,21 +331,21 @@ struct AnalysisView: View {
             }
             if !analysis.feedbackAR.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("تصحيح عملي:").font(.caption.bold()).foregroundStyle(Theme.navy)
+                    Text("تصحيح عملي:").font(.caption.bold()).foregroundStyle(Theme.primary)
                     ForEach(analysis.feedbackAR, id: \.self) { tip in
                         Label(tip, systemImage: "lightbulb.fill")
                             .font(.subheadline).foregroundStyle(Theme.ink)
                     }
                 }
-                .padding(12)
+                .padding(Theme.Space.inner)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.ivory)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Theme.background)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous))
             }
             if !analysis.practiceSentences.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("درّب هذه الجمل وحدها قبل إعادة النص كاملًا:")
-                        .font(.caption.bold()).foregroundStyle(Theme.navy)
+                        .font(.caption.bold()).foregroundStyle(Theme.primary)
                     ForEach(analysis.practiceSentences, id: \.self) { sentence in
                         SentenceBlock(
                             sentence: sentence,
@@ -372,29 +360,28 @@ struct AnalysisView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text("ما سمعه النظام:").font(.caption.bold()).foregroundStyle(Theme.navy)
+                Text("ما سمعه النظام:").font(.caption.bold()).foregroundStyle(Theme.primary)
                 EnglishText(text: analysis.transcript, font: .subheadline, color: Theme.muted)
                 if let locale = analysis.localeUsed {
                     Text("لغة التعرف: \(locale)"
                          + (analysis.usedOnDevice == true ? " • على الجهاز" : " • خدمة Apple")
                          + (analysis.partialFallback ? " • نتيجة جزئية بعد خطأ/مهلة" : ""))
-                        .font(.caption2).foregroundStyle(Theme.muted)
+                        .font(.caption).foregroundStyle(Theme.muted)
                 }
             }
             Text("تنبيه صادق: هذه مطابقة كلمات من التعرف على الكلام مع درجات قرب، وليست حكمًا كاملًا على مخارج الحروف أو اللهجة. قارن تسجيلك بالنموذج بأذنك أيضًا.")
-                .font(.caption2).foregroundStyle(Theme.muted)
+                .font(.caption).foregroundStyle(Theme.muted)
         }
     }
 
     private var legend: some View {
-        HStack(spacing: 12) {
+        WordFlowLayout(spacing: 12, lineSpacing: 6) {
             legendItem(color: Theme.success, text: "صحيحة")
             legendItem(color: Theme.muted, text: "قريبة صوتيًا")
-            legendItem(color: Theme.navy, text: "مستبدلة")
+            legendItem(color: Theme.primary, text: "مستبدلة")
             legendItem(color: Theme.danger, text: "فاتتك")
-            Spacer()
         }
-        .font(.caption2)
+        .font(.caption)
     }
     private func legendItem(color: Color, text: String) -> some View {
         HStack(spacing: 4) {
@@ -405,72 +392,40 @@ struct AnalysisView: View {
 
     private func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))٪" }
 
-    private func metricRow(_ label: String, _ value: String, _ meaning: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(.subheadline).foregroundStyle(Theme.ink)
-                Text(meaning).font(.caption).foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            Text(value).font(.subheadline.bold()).foregroundStyle(Theme.navy)
-        }
-        .padding(.vertical, 4)
-    }
 }
 
-/// كلمات ملونة تلتف على أسطر بحسب طولها (LTR)
+/// كلمات ملونة تلتف على أسطر بحسب العرض الفعلي (LTR)
 struct FlowWords: View {
     let results: [WordResult]
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(rows.indices, id: \.self) { rowIndex in
-                HStack(spacing: 8) {
-                    ForEach(rows[rowIndex]) { item in
-                        Text(item.word)
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 8).padding(.vertical, 4)
-                            .foregroundStyle(foreground(item.status))
-                            .background(background(item.status))
-                            .clipShape(Capsule())
-                    }
-                    Spacer()
-                }
+        WordFlowLayout(spacing: 8, lineSpacing: 8) {
+            ForEach(results) { item in
+                Text(item.word)
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, Theme.Space.row)
+                    .frame(minHeight: 32)
+                    .foregroundStyle(foreground(item.status))
+                    .background(background(item.status))
+                    .clipShape(Capsule())
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .environment(\.layoutDirection, .leftToRight)
-    }
-
-    private var rows: [[WordResult]] {
-        var rows: [[WordResult]] = []
-        var current: [WordResult] = []
-        var length = 0
-        for item in results {
-            let needed = item.word.count + 3
-            if length + needed > 40 && !current.isEmpty {
-                rows.append(current)
-                current = []
-                length = 0
-            }
-            current.append(item)
-            length += needed
-        }
-        if !current.isEmpty { rows.append(current) }
-        return rows
     }
 
     private func foreground(_ status: WordStatus) -> Color {
         switch status {
         case .correct: return Theme.success
-        case .near: return Theme.navy
+        case .near: return Theme.primary
         case .substituted, .missing: return .white
         }
     }
     private func background(_ status: WordStatus) -> Color {
         switch status {
-        case .correct: return Theme.success.opacity(0.14)
+        case .correct: return Theme.successSurface
         case .near: return Theme.surfaceMuted
-        case .substituted: return Theme.navy.opacity(0.9)
-        case .missing: return Theme.danger.opacity(0.85)
+        case .substituted: return Theme.primary
+        case .missing: return Theme.danger
         }
     }
 }

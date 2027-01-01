@@ -36,7 +36,7 @@ struct RemoteConversationService: ConversationService {
                 ["role": $0.role == .user ? "user" : "assistant", "content": $0.text]
             }
             let body: [String: Any] = ["messages": Array(messages), "level": level.rawValue,
-                                       "app": "ReadToSpeakAI-iOS", "version": "1.2.0"]
+                                       "app": "ReadToSpeakAI-iOS", "version": "1.3.0"]
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),

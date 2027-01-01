@@ -81,7 +81,8 @@ struct TappableSentence: View {
     }
 
     var body: some View {
-        WordFlowLayout(spacing: 4, lineSpacing: 4) {
+        // الكلمات نص مقروء لا حبوب: خط سفلي خفيف يدل أنها قابلة للضغط
+        WordFlowLayout(spacing: 0, lineSpacing: 8) {
             ForEach(Array(tokens.enumerated()), id: \.offset) { _, token in
                 Button {
                     let term = token.trimmingCharacters(
@@ -93,10 +94,10 @@ struct TappableSentence: View {
                     Text(token)
                         .font(font)
                         .foregroundStyle(color)
+                        .underline(true, color: Theme.primary.opacity(0.35))
                         .padding(.horizontal, 4)
                         .padding(.vertical, 4)
-                        .background(Theme.navy.opacity(0.07))
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("معنى كلمة \(token)")
@@ -128,51 +129,67 @@ struct SentenceBlock: View {
     private var visible: Bool { localVisible ?? meaningsVisible }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Theme.Space.row) {
             TappableSentence(sentence: sentence, context: context,
                              font: font, color: color)
             if let meaningAR, !meaningAR.isEmpty {
                 if visible {
-                    Text(meaningAR)
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.muted)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    // المعنى العربي تحت الجملة مباشرة، بخط جانبي يربطه بها
+                    HStack(alignment: .top, spacing: Theme.Space.row) {
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(Theme.primary)
+                            .frame(width: 3)
+                        Text(meaningAR)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.muted)
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 } else {
-                    Text("المعنى مخفي — حاول فهم الجملة بنفسك، ثم اضغط العين لإظهاره.")
+                    Text("المعنى مخفي — حاول فهم الجملة بنفسك، ثم اضغط «إظهار المعنى».")
                         .font(.caption)
                         .foregroundStyle(Theme.muted)
                 }
             }
-            HStack(spacing: 12) {
-                Button {
-                    speech.speakSlowly(sentence)
-                } label: {
-                    Label("استمع", systemImage: "speaker.wave.2.fill")
-                        .font(.caption.bold()).foregroundStyle(Theme.navy)
-                }
-                if meaningAR != nil {
-                    Button {
-                        localVisible = !visible
-                    } label: {
-                        Label(visible ? "إخفاء المعنى" : "إظهار المعنى",
-                              systemImage: visible ? "eye.slash" : "eye")
-                            .font(.caption.bold()).foregroundStyle(Theme.navy)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Theme.Space.row) {
+                    actionChip("استمع", symbol: "speaker.wave.2.fill") {
+                        speech.speakSlowly(sentence)
+                    }
+                    if meaningAR != nil {
+                        actionChip(visible ? "إخفاء المعنى" : "إظهار المعنى",
+                                   symbol: visible ? "eye.slash" : "eye") {
+                            localVisible = !visible
+                        }
+                    }
+                    if showAddButton {
+                        actionChip("أضف كلمة لا أعرفها", symbol: "plus.circle") {
+                            addingWord = true
+                        }
                     }
                 }
-                if showAddButton {
-                    Button {
-                        addingWord = true
-                    } label: {
-                        Label("أضف كلمة لا أعرفها", systemImage: "plus.circle")
-                            .font(.caption.bold()).foregroundStyle(Theme.navy)
-                    }
-                }
-                Spacer()
+                .padding(.vertical, 4)
             }
         }
         .sheet(isPresented: $addingWord) {
             WordAskSheet(context: context)
         }
+    }
+
+    private func actionChip(_ title: String, symbol: String,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Theme.primary)
+                .padding(.horizontal, Theme.Space.inner)
+                .frame(minHeight: 36)
+                .background(Theme.surfaceMuted)
+                .clipShape(Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -186,8 +203,16 @@ struct MeaningsToggle: View {
             Label(visible ? "إخفاء معاني الجمل (اختبار ذاتي)"
                           : "إظهار معاني الجمل",
                   systemImage: visible ? "eye.slash" : "eye")
-                .font(.subheadline.bold()).foregroundStyle(Theme.navy)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.primary)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(Theme.surfaceMuted)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.inner,
+                                            style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.inner,
+                                               style: .continuous))
         }
+        .buttonStyle(.plain)
     }
 }
 
@@ -219,9 +244,15 @@ struct WordChipButton: View {
         } label: {
             Label(word, systemImage: "plus.circle")
                 .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.navy)
+                .foregroundStyle(Theme.primary)
+                .padding(.horizontal, Theme.Space.inner)
+                .frame(minHeight: 40)
+                .background(Theme.surfaceMuted)
+                .clipShape(Capsule())
+                .contentShape(Capsule())
                 .environment(\.layoutDirection, .leftToRight)
         }
+        .buttonStyle(.plain)
         .sheet(item: $request) { item in
             WordLookupSheet(term: item.term, context: item.context)
         }

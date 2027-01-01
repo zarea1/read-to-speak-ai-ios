@@ -145,7 +145,7 @@ struct AssessmentResult: Codable, Equatable {
 struct ProgressExport: Codable {
     var app: String = "ReadToSpeakAI"
     var version: Int = 3
-    var appVersion: String = "1.2.0"
+    var appVersion: String = "1.3.0"
     var exportedAt: Date = Date()
     var currentLevel: String
     var units: [String: UnitProgress]

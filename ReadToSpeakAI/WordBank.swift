@@ -317,7 +317,7 @@ enum WordLookupService {
             "context": context?.sentenceEN ?? "",
             "level": level.rawValue,
             "app": "ReadToSpeakAI-iOS",
-            "version": "1.2.0",
+            "version": "1.3.0",
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
         request.httpBody = data

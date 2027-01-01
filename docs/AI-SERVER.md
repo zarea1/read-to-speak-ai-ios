@@ -16,7 +16,7 @@
   ],
   "level": "B1",
   "app": "ReadToSpeakAI-iOS",
-  "version": "1.2.0"
+  "version": "1.3.0"
 }
 ```
 
@@ -56,7 +56,7 @@
   "context": "Cities are resilient to floods.",
   "level": "B2",
   "app": "ReadToSpeakAI-iOS",
-  "version": "1.2.0"
+  "version": "1.3.0"
 }
 ```
 
