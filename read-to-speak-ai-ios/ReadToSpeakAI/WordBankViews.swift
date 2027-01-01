@@ -1,0 +1,1154 @@
+import SwiftUI
+import AVFoundation
+import UniformTypeIdentifiers
+
+// MARK: - شاشة «كلماتي»: قاعدة الكلمات الشخصية
+
+enum WordSort: String, CaseIterable {
+    case newest = "الأحدث"
+    case oldest = "الأقدم"
+    case alphabetical = "أبجدي"
+    case dueSoonest = "المراجعة الأقرب"
+    case weakest = "الأضعف حفظًا"
+}
+
+enum WordFilter: String, CaseIterable {
+    case all = "الكل"
+    case due = "مستحقة اليوم"
+    case pending = "بانتظار المعنى"
+    case new = "جديدة"
+    case learning = "أتعلّمها"
+    case known = "حفظتها"
+}
+
+struct WordsView: View {
+    @EnvironmentObject private var store: ProgressStore
+    @EnvironmentObject private var speech: SpeechService
+    @AppStorage("rts.aiServerURL") private var aiServerURL = ""
+    @State private var searchText = ""
+    @State private var filter: WordFilter = .all
+    @State private var sort: WordSort = .newest
+    @State private var levelFilter = "كل المستويات"
+    @State private var showingExporter = false
+    @State private var showingImporter = false
+    @State private var askTerm = ""
+    @State private var askRequest: WordTapRequest? = nil
+
+    private var filtered: [PersonalWord] {
+        var list = store.personalWords
+        switch filter {
+        case .all: break
+        case .due: list = list.filter { $0.isDueToday }
+        case .pending: list = list.filter { $0.pendingMeaning }
+        case .new: list = list.filter { $0.status == .new }
+        case .learning: list = list.filter { $0.status == .learning }
+        case .known: list = list.filter { $0.status == .known }
+        }
+        if levelFilter != "كل المستويات" {
+            list = list.filter { $0.level == levelFilter }
+        }
+        let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
+        if !query.isEmpty {
+            list = list.filter {
+                $0.word.lowercased().contains(query)
+                    || $0.meaningAR.contains(searchText)
+                    || $0.contexts.contains { $0.sentenceEN.lowercased().contains(query) }
+            }
+        }
+        switch sort {
+        case .newest: list.sort { $0.createdAt > $1.createdAt }
+        case .oldest: list.sort { $0.createdAt < $1.createdAt }
+        case .alphabetical: list.sort { $0.word.lowercased() < $1.word.lowercased() }
+        case .dueSoonest: list.sort { $0.reviewDue < $1.reviewDue }
+        case .weakest:
+            list.sort {
+                ($0.reviewStage, $0.correctCount) < ($1.reviewStage, $1.correctCount)
+            }
+        }
+        return list
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                askCard
+                statsCard
+                reviewCard
+                listCard
+                syncCard
+            }
+            .padding(16)
+        }
+        .appBackground()
+        .navigationTitle("كلماتي")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $askRequest) { item in
+            WordLookupSheet(term: item.term, context: item.context)
+        }
+        .fileExporter(isPresented: $showingExporter,
+                      document: ProgressDocument(data: store.exportWordsData()),
+                      contentType: .json,
+                      defaultFilename: "ReadToSpeakAI-my-words-v3") { result in
+            if case .failure(let error) = result {
+                store.importMessage = "تعذّر تصدير الكلمات: \(error.localizedDescription)"
+            }
+        }
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
+            switch result {
+            case .success(let url):
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? Data(contentsOf: url) {
+                    store.importData(data)
+                } else {
+                    store.importMessage = "تعذّرت قراءة الملف المختار."
+                }
+            case .failure(let error):
+                store.importMessage = "تعذّر اختيار الملف: \(error.localizedDescription)"
+            }
+        }
+        .alert("كلماتي", isPresented: Binding(
+            get: { store.importMessage != nil },
+            set: { if !$0 { store.importMessage = nil } }
+        )) {
+            Button("حسنًا", role: .cancel) { store.importMessage = nil }
+        } message: {
+            Text(store.importMessage ?? "")
+        }
+    }
+
+    private var askCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("الكلمة دي معناها إيه؟")
+                    .font(.headline).foregroundStyle(Theme.navy)
+                Text("اكتب كلمة أو عبارة إنجليزية. إن ضبطت خادم AI في «تقدمي» يأتي المعنى العربي حسب السياق مع النطق والمثال والمرادفات والتصريفات، وإلا نستخدم قاموسًا حرًا وترجمة آلية معلنة، أو مفردات المنهج دون إنترنت. تُحفظ الكلمة تلقائيًا هنا.")
+                    .font(.caption).foregroundStyle(Theme.muted)
+                HStack(spacing: 8) {
+                    TextField("example: resilient / take into account", text: $askTerm)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .padding(12)
+                        .background(Theme.ivory)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .environment(\.layoutDirection, .leftToRight)
+                    Button {
+                        let term = askTerm.trimmingCharacters(in: .whitespaces)
+                        if !term.isEmpty {
+                            askRequest = WordTapRequest(
+                                term: term,
+                                context: WordContext.make(
+                                    sentenceEN: "", level: store.currentLevel,
+                                    sourceTitle: "سؤال مباشر من كلماتي"))
+                            askTerm = ""
+                        }
+                    } label: {
+                        Text("اسأل واحفظ")
+                            .font(.subheadline.bold())
+                            .padding(.horizontal, 12).padding(.vertical, 12)
+                            .foregroundStyle(.white).background(Theme.navy)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                }
+            }
+        }
+    }
+
+    private var statsCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("قاعدة كلماتك").font(.headline).foregroundStyle(Theme.navy)
+                statRow("كلمات محفوظة", "\(store.personalWords.count)",
+                        "كل كلمة سألت عنها أو ضغطت عليها في درس")
+                statRow("مستحقة للمراجعة اليوم", "\(store.duePersonalWords.count)",
+                        "حان موعد مراجعتها المتباعدة")
+                statRow("حفظتها", "\(store.personalWords.filter { $0.status == .known }.count)",
+                        "وصلت لمرحلة إتقان عالية في المراجعة")
+                statRow("بانتظار المعنى", "\(store.pendingPersonalWords.count)",
+                        "حُفظت دون معنى لعدم الاتصال — أعد المحاولة من صفحة الكلمة")
+            }
+        }
+    }
+
+    private func statRow(_ label: String, _ value: String, _ meaning: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label).font(.subheadline).foregroundStyle(Theme.ink)
+                Text(meaning).font(.caption).foregroundStyle(Theme.muted)
+            }
+            Spacer()
+            Text(value).font(.subheadline.bold()).foregroundStyle(Theme.navy)
+        }
+    }
+
+    private var reviewCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("راجع واختبر حفظك").font(.headline).foregroundStyle(Theme.navy)
+                Text("بطاقات بمراجعة متباعدة (يوم، ٣، ٧، ١٤، ٣٠) واختبار اختيار وكتابة. كلها تعمل دون إنترنت على كلماتك المحفوظة.")
+                    .font(.caption).foregroundStyle(Theme.muted)
+                NavigationLink {
+                    FlashcardsView()
+                } label: {
+                    HStack {
+                        Image(systemName: "rectangle.stack.fill")
+                        Text("بطاقات المراجعة (\(store.duePersonalWords.count) مستحقة اليوم)")
+                            .font(.headline)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .foregroundStyle(.white).background(Theme.navy)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                NavigationLink {
+                    WordQuizView()
+                } label: {
+                    HStack {
+                        Image(systemName: "checkmark.circle.fill")
+                        Text("اختبار حفظ الكلمات").font(.headline)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .foregroundStyle(Theme.navy).background(Theme.surfaceMuted)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Theme.line, lineWidth: 1))
+                }
+            }
+        }
+    }
+
+    private var listCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("كل كلماتك").font(.headline).foregroundStyle(Theme.navy)
+                TextField("ابحث بكلمة إنجليزية أو معنى عربي أو جملة…", text: $searchText)
+                    .padding(12)
+                    .background(Theme.ivory)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(WordFilter.allCases, id: \.rawValue) { item in
+                            chip(item.rawValue, selected: filter == item) { filter = item }
+                        }
+                    }
+                }
+                HStack(spacing: 8) {
+                    Menu {
+                        ForEach(WordSort.allCases, id: \.rawValue) { item in
+                            Button(item.rawValue) { sort = item }
+                        }
+                    } label: {
+                        Label("ترتيب: \(sort.rawValue)", systemImage: "arrow.up.arrow.down")
+                            .font(.caption.bold()).foregroundStyle(Theme.navy)
+                    }
+                    Spacer()
+                    Menu {
+                        Button("كل المستويات") { levelFilter = "كل المستويات" }
+                        ForEach(CEFRLevel.allCases) { level in
+                            Button(level.rawValue) { levelFilter = level.rawValue }
+                        }
+                    } label: {
+                        Label("المستوى: \(levelFilter)", systemImage: "line.3.horizontal.decrease.circle")
+                            .font(.caption.bold()).foregroundStyle(Theme.navy)
+                    }
+                }
+                if filtered.isEmpty {
+                    Text(store.personalWords.isEmpty
+                         ? "لا كلمات بعد. اضغط أي كلمة في جملة درس، أو اسأل عن كلمة في الخانة بالأعلى، وستُحفظ هنا بسياقها وتاريخها ومستواها."
+                         : "لا كلمات تطابق البحث أو الفلترة الحالية.")
+                        .font(.subheadline).foregroundStyle(Theme.muted)
+                } else {
+                    Text("يعرض \(filtered.count) من \(store.personalWords.count) كلمة.")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                    ForEach(filtered) { word in
+                        NavigationLink {
+                            WordDetailView(wordID: word.id)
+                        } label: {
+                            wordRow(word)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func chip(_ title: String, selected: Bool,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.bold())
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .foregroundStyle(selected ? .white : Theme.navy)
+                .background(selected ? Theme.navy : Theme.surfaceMuted.opacity(0.6))
+                .clipShape(Capsule())
+        }
+    }
+
+    private func wordRow(_ word: PersonalWord) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    EnglishText(text: word.word, font: .headline, color: Theme.navy)
+                    if !word.level.isEmpty {
+                        Text(word.level).font(.caption.bold()).foregroundStyle(Theme.muted)
+                            .environment(\.layoutDirection, .leftToRight)
+                    }
+                }
+                Text(word.pendingMeaning ? "بانتظار المعنى — اضغط لإعادة المحاولة"
+                                         : word.meaningAR)
+                    .font(.subheadline)
+                    .foregroundStyle(word.pendingMeaning ? Theme.danger : Theme.ink)
+                Text("\(word.status.titleAR) • مراجعة: \(word.reviewDue.isEmpty ? "غير مجدولة" : word.reviewDue) • \(word.contexts.count) سياق")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
+            Spacer()
+            Button {
+                speech.speakSlowly(word.word)
+            } label: {
+                Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.navy)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("انطق \(word.word)")
+        }
+        .padding(12)
+        .background(Theme.ivory)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var syncCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("تصدير واستيراد الكلمات").font(.headline).foregroundStyle(Theme.navy)
+                Text("صدّر قاعدة كلماتك JSON (حقول v3 نفسها في مزامنة التقدم) واستوردها في الموقع أو العكس. الاستيراد يدمج دون تكرار ودون حذف سياقاتك، ويقبل ملف تقدم كامل أو ملف كلمات فقط.")
+                    .font(.caption).foregroundStyle(Theme.muted)
+                HStack(spacing: 12) {
+                    SecondaryButton(title: "تصدير كلماتي", symbol: "square.and.arrow.up") {
+                        showingExporter = true
+                    }
+                    SecondaryButton(title: "استيراد", symbol: "square.and.arrow.down") {
+                        showingImporter = true
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - عرض كلمة واحدة (يُستخدم في الورقة والصفحة)
+
+struct WordDetailContent: View {
+    let word: PersonalWord
+    @EnvironmentObject private var speech: SpeechService
+    @State private var audioPlayer: AVPlayer? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    EnglishText(text: word.word, font: .title2.bold(), color: Theme.navy)
+                    HStack(spacing: 8) {
+                        if !word.ipa.isEmpty {
+                            Text(word.ipa).font(.subheadline).foregroundStyle(Theme.muted)
+                                .environment(\.layoutDirection, .leftToRight)
+                        }
+                        if !word.partOfSpeechAR.isEmpty {
+                            Text(word.partOfSpeechAR).font(.caption.bold())
+                                .foregroundStyle(Theme.navy)
+                        }
+                        if !word.level.isEmpty {
+                            Text("مستوى \(word.level)").font(.caption)
+                                .foregroundStyle(Theme.muted)
+                        }
+                    }
+                }
+                Spacer()
+                Button {
+                    speech.speakSlowly(word.word)
+                } label: {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .foregroundStyle(Theme.navy)
+                        .frame(width: 40, height: 40)
+                        .background(Theme.navy.opacity(0.14))
+                        .clipShape(Circle())
+                }
+                .accessibilityLabel("انطق الكلمة")
+                if !word.audioURL.isEmpty, let url = URL(string: word.audioURL) {
+                    Button {
+                        let player = AVPlayer(url: url)
+                        audioPlayer = player
+                        player.play()
+                    } label: {
+                        Image(systemName: "play.circle.fill")
+                            .foregroundStyle(Theme.navy)
+                            .frame(width: 40, height: 40)
+                            .background(Theme.surfaceMuted)
+                            .clipShape(Circle())
+                    }
+                    .accessibilityLabel("تشغيل نطق القاموس المسجل")
+                }
+            }
+            if word.pendingMeaning {
+                Text("لا معنى محفوظ بعد لهذه الكلمة. أعد المحاولة عند الاتصال بالإنترنت، أو اكتب المعنى بنفسك بالتعديل.")
+                    .font(.subheadline).foregroundStyle(Theme.danger)
+            } else {
+                Text(word.meaningAR).font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+            }
+            if !word.exampleEN.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("مثال").font(.caption.bold()).foregroundStyle(Theme.navy)
+                    HStack(alignment: .top, spacing: 8) {
+                        Button { speech.speakNaturally(word.exampleEN) } label: {
+                            Image(systemName: "speaker.wave.2.fill")
+                                .foregroundStyle(Theme.navy)
+                        }
+                        EnglishText(text: word.exampleEN, font: .body)
+                    }
+                    if !word.exampleAR.isEmpty {
+                        Text(word.exampleAR).font(.subheadline)
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
+            }
+            if !word.synonyms.isEmpty {
+                chipList(title: "مرادفات", items: word.synonyms)
+            }
+            if !word.antonyms.isEmpty {
+                chipList(title: "مضادات", items: word.antonyms)
+            }
+            if !word.forms.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    chipList(title: "تصريفات وعائلة الكلمة", items: word.forms)
+                    if word.formsAreSuggested {
+                        Text("تصريفات مقترحة بقواعد منتظمة — تحقق منها، فقد تكون الكلمة شاذة.")
+                            .font(.caption2).foregroundStyle(Theme.muted)
+                    }
+                }
+            }
+            if !word.note.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("ملاحظتك").font(.caption.bold()).foregroundStyle(Theme.navy)
+                    Text(word.note).font(.subheadline)
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("حالة الحفظ: \(word.status.titleAR) • مرحلة المراجعة \(word.reviewStage)/5 • الموعد \(word.reviewDue.isEmpty ? "غير مجدول" : word.reviewDue)")
+                    .font(.caption).foregroundStyle(Theme.muted)
+                Text("أُضيفت \(Self.dateText(word.createdAt)) • راجعتها \(word.reviewCount) مرة، تذكّرتها في \(word.correctCount)")
+                    .font(.caption).foregroundStyle(Theme.muted)
+                if !word.source.isEmpty {
+                    Text("مصدر المعنى: \(word.source)")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                }
+            }
+            if !word.contexts.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("ظهرت لك في").font(.caption.bold()).foregroundStyle(Theme.navy)
+                    ForEach(Array(word.contexts.enumerated()), id: \.offset) { _, context in
+                        VStack(alignment: .leading, spacing: 4) {
+                            if !context.unitTitle.isEmpty || !context.level.isEmpty {
+                                Text("\(context.unitTitle) \(context.level.isEmpty ? "" : "• \(context.level)") • \(Self.dateText(context.date))")
+                                    .font(.caption2).foregroundStyle(Theme.muted)
+                            }
+                            EnglishText(text: context.sentenceEN, font: .subheadline)
+                            if !context.sentenceAR.isEmpty {
+                                Text(context.sentenceAR).font(.caption)
+                                    .foregroundStyle(Theme.muted)
+                            }
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.ivory)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                }
+            }
+        }
+    }
+
+    private func chipList(title: String, items: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption.bold()).foregroundStyle(Theme.navy)
+            EnglishText(text: items.joined(separator: "  •  "), font: .subheadline)
+        }
+    }
+
+    static func dateText(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "ar_EG")
+        formatter.dateStyle = .medium
+        return formatter.string(from: date)
+    }
+}
+
+// MARK: - ورقة نتيجة السؤال عن كلمة (حفظ تلقائي)
+
+struct WordLookupSheet: View {
+    let term: String
+    let context: WordContext
+    @EnvironmentObject private var store: ProgressStore
+    @AppStorage("rts.aiServerURL") private var aiServerURL = ""
+    @Environment(\.dismiss) private var dismiss
+    @State private var saved: PersonalWord? = nil
+    @State private var message = ""
+    @State private var isLoading = true
+    @State private var alreadyExisted = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if isLoading {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("جارٍ جلب معنى «\(term)» وحفظها في كلماتك…")
+                                .font(.subheadline)
+                        }
+                    } else if let saved {
+                        if alreadyExisted {
+                            Text("هذه الكلمة محفوظة عندك من قبل — أضفنا سياق هذه الجملة إليها دون تكرارها.")
+                                .font(.subheadline).foregroundStyle(Theme.navy)
+                        }
+                        WordDetailContent(word: saved)
+                        if !message.isEmpty {
+                            Text(message).font(.caption).foregroundStyle(Theme.muted)
+                        }
+                        HStack(spacing: 12) {
+                            SecondaryButton(title: "حفظتها", symbol: "checkmark.circle") {
+                                var edited = saved
+                                edited.status = .known
+                                store.updatePersonalWord(edited)
+                                self.saved = store.personalWord(forTerm: term)
+                            }
+                            SecondaryButton(title: "أتعلّمها", symbol: "book") {
+                                var edited = saved
+                                edited.status = .learning
+                                store.updatePersonalWord(edited)
+                                self.saved = store.personalWord(forTerm: term)
+                            }
+                        }
+                        if saved.pendingMeaning {
+                            PrimaryButton(title: "إعادة محاولة جلب المعنى",
+                                          symbol: "arrow.clockwise") {
+                                Task { await retry() }
+                            }
+                        }
+                        NavigationLink {
+                            WordDetailView(wordID: saved.id)
+                        } label: {
+                            Text("تعديل أو حذف من صفحة الكلمة")
+                                .font(.subheadline.bold()).foregroundStyle(Theme.navy)
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .appBackground()
+            .navigationTitle("معنى الكلمة")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("إغلاق") { dismiss() }
+                }
+            }
+            .task { await load() }
+        }
+    }
+
+    private func load() async {
+        if let existing = store.personalWord(forTerm: term) {
+            alreadyExisted = true
+            if !context.sentenceEN.isEmpty {
+                var addition = PersonalWord(word: existing.word)
+                addition.contexts = [context]
+                addition.level = context.level
+                saved = store.mergePersonalWord(addition)
+            } else {
+                saved = existing
+            }
+            isLoading = false
+            return
+        }
+        await fetch()
+    }
+
+    private func retry() async {
+        isLoading = true
+        await fetch()
+    }
+
+    private func fetch() async {
+        let outcome = await WordLookupService.lookup(
+            term: term, context: context.sentenceEN.isEmpty ? nil : context,
+            level: store.currentLevel, serverURLString: aiServerURL)
+        saved = store.mergePersonalWord(outcome.word)
+        message = outcome.messageAR
+        isLoading = false
+    }
+}
+
+// MARK: - ورقة «أضف كلمة لا أعرفها»
+
+struct WordAskSheet: View {
+    var context: WordContext
+    @Environment(\.dismiss) private var dismiss
+    @State private var term = ""
+    @State private var request: WordTapRequest? = nil
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("الكلمة دي معناها إيه؟")
+                        .font(.title3.bold()).foregroundStyle(Theme.navy)
+                    Text("اكتب الكلمة أو العبارة الإنجليزية كما رأيتها. سنجلب معناها العربي ونطقها ومثالًا ومرادفاتها وتصريفاتها عند توفرها، ونحفظها تلقائيًا في «كلماتي» مع سياق هذا الدرس.")
+                        .font(.subheadline).foregroundStyle(Theme.muted)
+                    if !context.sentenceEN.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("من هذه الجملة").font(.caption.bold())
+                                .foregroundStyle(Theme.navy)
+                            EnglishText(text: context.sentenceEN, font: .subheadline)
+                            if !context.sentenceAR.isEmpty {
+                                Text(context.sentenceAR).font(.caption)
+                                    .foregroundStyle(Theme.muted)
+                            }
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.ivory)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    TextField("word or phrase", text: $term)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .padding(12)
+                        .background(Theme.card)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(Theme.line, lineWidth: 1))
+                        .environment(\.layoutDirection, .leftToRight)
+                    PrimaryButton(title: "اسأل واحفظ في كلماتي",
+                                  symbol: "plus.circle",
+                                  enabled: !term.trimmingCharacters(in: .whitespaces).isEmpty) {
+                        request = WordTapRequest(
+                            term: term.trimmingCharacters(in: .whitespaces),
+                            context: context)
+                    }
+                }
+                .padding(16)
+            }
+            .appBackground()
+            .navigationTitle("أضف كلمة لا أعرفها")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("إغلاق") { dismiss() }
+                }
+            }
+            .sheet(item: $request) { item in
+                WordLookupSheet(term: item.term, context: item.context)
+            }
+        }
+    }
+}
+
+// MARK: - صفحة كلمة: تعديل وحذف وتحديث معنى
+
+struct WordDetailView: View {
+    let wordID: String
+    @EnvironmentObject private var store: ProgressStore
+    @AppStorage("rts.aiServerURL") private var aiServerURL = ""
+    @Environment(\.dismiss) private var dismiss
+    @State private var isEditing = false
+    @State private var draft: PersonalWord? = nil
+    @State private var confirmingDelete = false
+    @State private var isRefreshing = false
+    @State private var refreshMessage = ""
+
+    private var word: PersonalWord? {
+        store.personalWords.first { $0.id == wordID }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let word {
+                    if isEditing, draft != nil {
+                        editForm
+                    } else {
+                        Card { WordDetailContent(word: word) }
+                        if !refreshMessage.isEmpty {
+                            Text(refreshMessage).font(.caption)
+                                .foregroundStyle(Theme.muted)
+                        }
+                        PrimaryButton(title: isRefreshing
+                                      ? "جارٍ تحديث المعنى…"
+                                      : "تحديث المعنى من الإنترنت",
+                                      symbol: "arrow.clockwise",
+                                      enabled: !isRefreshing) {
+                            Task { await refresh(word) }
+                        }
+                        SecondaryButton(title: "تعديل الكلمة ومعناها",
+                                        symbol: "pencil") {
+                            draft = word
+                            isEditing = true
+                        }
+                        SecondaryButton(title: "حذف من كلماتي", symbol: "trash") {
+                            confirmingDelete = true
+                        }
+                    }
+                } else {
+                    Text("هذه الكلمة لم تعد موجودة في قاعدتك.")
+                        .font(.subheadline).foregroundStyle(Theme.muted)
+                }
+            }
+            .padding(16)
+        }
+        .appBackground()
+        .navigationTitle("كلمة محفوظة")
+        .navigationBarTitleDisplayMode(.inline)
+        .alert("حذف الكلمة؟", isPresented: $confirmingDelete) {
+            Button("حذف", role: .destructive) {
+                store.deletePersonalWord(id: wordID)
+                dismiss()
+            }
+            Button("إلغاء", role: .cancel) {}
+        } message: {
+            Text("ستُحذف الكلمة وسياقاتها وموعد مراجعتها من قاعدتك على هذا الجهاز.")
+        }
+    }
+
+    private var editForm: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("تعديل").font(.headline).foregroundStyle(Theme.navy)
+                editField("الكلمة بالإنجليزية", text: draftBinding(\.word), english: true)
+                editField("المعنى بالعربي", text: draftBinding(\.meaningAR))
+                editField("النطق IPA", text: draftBinding(\.ipa), english: true)
+                editField("نوع الكلمة", text: draftBinding(\.partOfSpeechAR))
+                editField("مثال بالإنجليزية", text: draftBinding(\.exampleEN), english: true)
+                editField("ترجمة المثال", text: draftBinding(\.exampleAR))
+                editField("ملاحظتك", text: draftBinding(\.note))
+                Text("حالة الحفظ").font(.caption.bold()).foregroundStyle(Theme.navy)
+                HStack(spacing: 8) {
+                    ForEach(WordLearningStatus.allCases, id: \.rawValue) { status in
+                        Button {
+                            draft?.status = status
+                        } label: {
+                            Text(status.titleAR)
+                                .font(.caption.bold())
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                .foregroundStyle(draft?.status == status ? .white : Theme.navy)
+                                .background(draft?.status == status
+                                            ? Theme.navy : Theme.surfaceMuted.opacity(0.6))
+                                .clipShape(Capsule())
+                        }
+                    }
+                }
+                HStack(spacing: 12) {
+                    PrimaryButton(title: "حفظ التعديل", symbol: "checkmark") {
+                        if let draft {
+                            // تغيير اسم الكلمة ينقلها لمفتاح جديد دون تكرار
+                            if draft.id != wordID {
+                                store.deletePersonalWord(id: wordID)
+                            }
+                            store.mergePersonalWord(draft)
+                        }
+                        isEditing = false
+                    }
+                    SecondaryButton(title: "إلغاء", symbol: "xmark") {
+                        isEditing = false
+                    }
+                }
+            }
+        }
+    }
+
+    private func draftBinding(_ keyPath: WritableKeyPath<PersonalWord, String>)
+        -> Binding<String> {
+        Binding(get: { draft.map { $0[keyPath: keyPath] } ?? "" },
+                set: { newValue in
+                    guard var copy = draft else { return }
+                    copy[keyPath: keyPath] = newValue
+                    draft = copy
+                })
+    }
+
+    private func editField(_ title: String, text: Binding<String>,
+                           english: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption.bold()).foregroundStyle(Theme.navy)
+            TextField(title, text: text, axis: .vertical)
+                .lineLimit(1...3)
+                .padding(12)
+                .background(Theme.ivory)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .environment(\.layoutDirection, english ? .leftToRight : .rightToLeft)
+        }
+    }
+
+    private func refresh(_ word: PersonalWord) async {
+        isRefreshing = true
+        let outcome = await WordLookupService.lookup(
+            term: word.word, context: word.contexts.first,
+            level: CEFRLevel(rawValue: word.level) ?? store.currentLevel,
+            serverURLString: aiServerURL)
+        var refreshed = outcome.word
+        // لا نمسح تعديلات المتعلم وسياقاته وحالته عند التحديث
+        refreshed.contexts = word.contexts
+        refreshed.status = word.status
+        refreshed.note = word.note
+        refreshed.createdAt = word.createdAt
+        refreshed.reviewStage = word.reviewStage
+        refreshed.reviewDue = word.reviewDue
+        refreshed.reviewCount = word.reviewCount
+        refreshed.correctCount = word.correctCount
+        if refreshed.meaningAR.isEmpty {
+            refreshMessage = outcome.messageAR
+        } else {
+            store.updatePersonalWord(refreshed)
+            refreshMessage = outcome.messageAR
+        }
+        isRefreshing = false
+    }
+}
+
+// MARK: - بطاقات مراجعة متباعدة
+
+struct FlashcardsView: View {
+    @EnvironmentObject private var store: ProgressStore
+    @EnvironmentObject private var speech: SpeechService
+    @State private var queue: [String] = []
+    @State private var index = 0
+    @State private var revealed = false
+    @State private var gradedCount = 0
+    @State private var started = false
+
+    private var current: PersonalWord? {
+        guard queue.indices.contains(index) else { return nil }
+        return store.personalWords.first { $0.id == queue[index] }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if store.personalWords.isEmpty {
+                    Card {
+                        Text("لا كلمات في قاعدتك بعد. أضف كلمات من الدروس أو من خانة «الكلمة دي معناها إيه؟» ثم عد للمراجعة.")
+                            .font(.subheadline).foregroundStyle(Theme.muted)
+                    }
+                } else if let current {
+                    Text("بطاقة \(index + 1) من \(queue.count) — حاول تذكّر المعنى قبل كشفه.")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                    Card {
+                        VStack(alignment: .leading, spacing: 12) {
+                            EnglishText(text: current.word,
+                                        font: .largeTitle.bold(), color: Theme.navy)
+                            HStack(spacing: 12) {
+                                if !current.ipa.isEmpty {
+                                    Text(current.ipa).font(.subheadline)
+                                        .foregroundStyle(Theme.muted)
+                                        .environment(\.layoutDirection, .leftToRight)
+                                }
+                                Button {
+                                    speech.speakSlowly(current.word)
+                                } label: {
+                                    Label("انطقها", systemImage: "speaker.wave.2.fill")
+                                        .font(.caption.bold()).foregroundStyle(Theme.navy)
+                                }
+                            }
+                            if let context = current.contexts.first {
+                                EnglishText(text: context.sentenceEN,
+                                            font: .subheadline, color: Theme.muted)
+                            }
+                            if revealed {
+                                Divider()
+                                Text(current.pendingMeaning
+                                     ? "لا معنى محفوظ بعد — حدّثه من صفحة الكلمة عند الاتصال."
+                                     : current.meaningAR)
+                                    .font(.title3.weight(.semibold))
+                                if !current.exampleEN.isEmpty {
+                                    EnglishText(text: current.exampleEN, font: .body)
+                                    if !current.exampleAR.isEmpty {
+                                        Text(current.exampleAR).font(.subheadline)
+                                            .foregroundStyle(Theme.muted)
+                                    }
+                                }
+                            } else {
+                                PrimaryButton(title: "إظهار المعنى", symbol: "eye") {
+                                    revealed = true
+                                }
+                            }
+                        }
+                    }
+                    if revealed {
+                        Text("كيف كانت ذاكرتك؟ يحدد هذا موعد المراجعة القادمة.")
+                            .font(.caption).foregroundStyle(Theme.muted)
+                        HStack(spacing: 8) {
+                            ForEach(ReviewGrade.allCases, id: \.rawValue) { grade in
+                                Button {
+                                    store.gradePersonalWord(id: current.id, grade: grade)
+                                    gradedCount += 1
+                                    revealed = false
+                                    index += 1
+                                } label: {
+                                    Text(grade.titleAR)
+                                        .font(.subheadline.bold())
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 12)
+                                        .foregroundStyle(grade == .again ? .white : Theme.navy)
+                                        .background(grade == .again
+                                                    ? Theme.danger : Theme.surfaceMuted)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12,
+                                                                    style: .continuous))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Card {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("انتهت مراجعة اليوم")
+                                .font(.headline).foregroundStyle(Theme.navy)
+                            Text("راجعت \(gradedCount) بطاقة. الكلمات التي نسيتها تعود غدًا، والتي تذكّرتها تتباعد مراجعتها حتى ٣٠ يومًا.")
+                                .font(.subheadline).foregroundStyle(Theme.muted)
+                            SecondaryButton(title: "مراجعة كل الكلمات من جديد",
+                                            symbol: "arrow.clockwise") {
+                                startQueue(all: true)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .appBackground()
+        .navigationTitle("بطاقات المراجعة")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if !started {
+                started = true
+                startQueue(all: false)
+            }
+        }
+    }
+
+    private func startQueue(all: Bool) {
+        let due = store.duePersonalWords
+        let source = all || due.isEmpty ? store.personalWords : due
+        queue = source.sorted { $0.reviewDue < $1.reviewDue }.map { $0.id }
+        index = 0
+        revealed = false
+        gradedCount = 0
+    }
+}
+
+// MARK: - اختبار حفظ الكلمات
+
+struct QuizQuestion: Identifiable {
+    let id = UUID()
+    let wordID: String
+    let promptAR: String
+    let promptEN: String
+    let options: [String]
+    let answer: String
+    let isTyping: Bool
+}
+
+struct WordQuizView: View {
+    @EnvironmentObject private var store: ProgressStore
+    @EnvironmentObject private var speech: SpeechService
+    @State private var questions: [QuizQuestion] = []
+    @State private var index = 0
+    @State private var score = 0
+    @State private var chosen: String? = nil
+    @State private var typed = ""
+    @State private var started = false
+
+    private var usable: [PersonalWord] {
+        store.personalWords.filter { !$0.meaningAR.isEmpty }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if usable.isEmpty {
+                    Card {
+                        Text("الاختبار يحتاج كلمات لها معنى محفوظ. أضف كلمات من الدروس أو اسأل عن كلمة، ثم عد هنا.")
+                            .font(.subheadline).foregroundStyle(Theme.muted)
+                    }
+                } else if questions.indices.contains(index) {
+                    let question = questions[index]
+                    Text("سؤال \(index + 1) من \(questions.count) — نتيجتك حتى الآن \(score) صحيحة.")
+                        .font(.caption).foregroundStyle(Theme.muted)
+                    Card {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(question.promptAR).font(.headline)
+                                .foregroundStyle(Theme.navy)
+                            if !question.promptEN.isEmpty {
+                                HStack(spacing: 8) {
+                                    Button { speech.speakSlowly(question.promptEN) } label: {
+                                        Image(systemName: "speaker.wave.2.fill")
+                                            .foregroundStyle(Theme.navy)
+                                    }
+                                    EnglishText(text: question.promptEN,
+                                                font: .title3.weight(.semibold))
+                                }
+                            }
+                            if question.isTyping {
+                                TextField("اكتب الكلمة بالإنجليزية", text: $typed)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .padding(12)
+                                    .background(Theme.ivory)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12,
+                                                                style: .continuous))
+                                    .environment(\.layoutDirection, .leftToRight)
+                                    .disabled(chosen != nil)
+                                if chosen == nil {
+                                    PrimaryButton(title: "تحقق", symbol: "checkmark",
+                                                  enabled: !typed.isEmpty) {
+                                        answer(typed)
+                                    }
+                                }
+                            } else {
+                                ForEach(question.options, id: \.self) { option in
+                                    Button {
+                                        if chosen == nil { answer(option) }
+                                    } label: {
+                                        HStack(spacing: 8) {
+                                            Image(systemName: optionIcon(option, question))
+                                                .foregroundStyle(optionColor(option, question))
+                                            Text(option).font(.body)
+                                                .multilineTextAlignment(.leading)
+                                            Spacer()
+                                        }
+                                        .padding(12)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .background(Theme.ivory)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12,
+                                                                    style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            if let chosen {
+                                let correct = isCorrect(chosen, question)
+                                Text(correct
+                                     ? "صحيح — أحسنت."
+                                     : "ليست الإجابة الصحيحة. الصحيحة: \(question.answer)")
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(correct ? Theme.success : Theme.danger)
+                                PrimaryButton(title: index + 1 < questions.count
+                                              ? "السؤال التالي" : "النتيجة",
+                                              symbol: "chevron.left") {
+                                    self.chosen = nil
+                                    typed = ""
+                                    index += 1
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Card {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("نتيجة الاختبار: \(score) من \(questions.count) صحيحة")
+                                .font(.headline).foregroundStyle(Theme.navy)
+                            Text(score == questions.count && !questions.isEmpty
+                                 ? "حفظ ممتاز لهذه المجموعة. راجعها بالبطاقات لتثبيتها على فترات متباعدة."
+                                 : "الكلمات التي أخطأت فيها عادت لمراجعة قريبة. درّبها بالبطاقات ثم أعد الاختبار.")
+                                .font(.subheadline).foregroundStyle(Theme.muted)
+                            SecondaryButton(title: "اختبار جديد", symbol: "arrow.clockwise") {
+                                startQuiz()
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .appBackground()
+        .navigationTitle("اختبار حفظ الكلمات")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if !started {
+                started = true
+                startQuiz()
+            }
+        }
+    }
+
+    private func optionIcon(_ option: String, _ question: QuizQuestion) -> String {
+        guard let chosen else { return "circle" }
+        if option == question.answer { return "checkmark.circle.fill" }
+        if option == chosen { return "xmark.circle.fill" }
+        return "circle"
+    }
+
+    private func optionColor(_ option: String, _ question: QuizQuestion) -> Color {
+        guard let chosen else { return Theme.navy }
+        if option == question.answer { return Theme.success }
+        if option == chosen { return Theme.danger }
+        return Theme.muted
+    }
+
+    private func isCorrect(_ value: String, _ question: QuizQuestion) -> Bool {
+        PersonalWord.key(for: value) == PersonalWord.key(for: question.answer)
+            || value == question.answer
+    }
+
+    private func answer(_ value: String) {
+        guard questions.indices.contains(index) else { return }
+        let question = questions[index]
+        chosen = value
+        let correct = isCorrect(value, question)
+        if correct { score += 1 }
+        store.gradePersonalWord(id: question.wordID,
+                                grade: correct ? .good : .again)
+    }
+
+    private func startQuiz() {
+        let pool = usable.shuffled()
+        let selected = Array(pool.prefix(10))
+        let allMeanings = usable.map { $0.meaningAR }
+            + Content.units.flatMap { $0.vocabulary.map { $0.meaningAR } }
+        let allWords = usable.map { $0.word }
+            + Content.units.flatMap { $0.vocabulary.map { $0.word } }
+        questions = selected.enumerated().map { offset, word in
+            switch offset % 3 {
+            case 0:
+                var options = [word.meaningAR]
+                for meaning in allMeanings.shuffled()
+                where options.count < 4 && !options.contains(meaning) {
+                    options.append(meaning)
+                }
+                return QuizQuestion(wordID: word.id,
+                                    promptAR: "ما معنى هذه الكلمة؟",
+                                    promptEN: word.word,
+                                    options: options.shuffled(),
+                                    answer: word.meaningAR, isTyping: false)
+            case 1:
+                var options = [word.word]
+                for candidate in allWords.shuffled()
+                where options.count < 4 && !options.contains(candidate) {
+                    options.append(candidate)
+                }
+                return QuizQuestion(wordID: word.id,
+                                    promptAR: "أي كلمة إنجليزية تعني: \(word.meaningAR)؟",
+                                    promptEN: "",
+                                    options: options.shuffled(),
+                                    answer: word.word, isTyping: false)
+            default:
+                return QuizQuestion(wordID: word.id,
+                                    promptAR: "اكتب الكلمة الإنجليزية التي تعني: \(word.meaningAR)",
+                                    promptEN: "",
+                                    options: [], answer: word.word, isTyping: true)
+            }
+        }
+        index = 0
+        score = 0
+        chosen = nil
+        typed = ""
+    }
+}
