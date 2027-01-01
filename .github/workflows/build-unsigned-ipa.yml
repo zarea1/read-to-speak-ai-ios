@@ -21,7 +21,7 @@ jobs:
           if [ ! -f "$ICON" ]; then
             base64 --decode "$ICON.b64.txt" > "$ICON"
           fi
-          echo "91a32fc1f54d757252da692f0ff859f6f3bf2543c6f8cb45ed7d630550d05757  $ICON" | shasum -a 256 -c -
+          echo "ccbc226f553e30fed0d8a1786315633d4c040d1b0b087afaa659475ff02c5bed  $ICON" | shasum -a 256 -c -
 
       - name: Validate content and project files
         run: |
@@ -56,22 +56,22 @@ jobs:
           rm -rf Payload
           mkdir -p Payload
           cp -R "$APP" Payload/
-          zip -qry ReadToSpeakAI-v1.2.0-build3-unsigned.ipa Payload
-          ls -lh ReadToSpeakAI-v1.2.0-build3-unsigned.ipa
-          unzip -l ReadToSpeakAI-v1.2.0-build3-unsigned.ipa
+          zip -qry ReadToSpeakAI-v1.3.0-build4-unsigned.ipa Payload
+          ls -lh ReadToSpeakAI-v1.3.0-build4-unsigned.ipa
+          unzip -l ReadToSpeakAI-v1.3.0-build4-unsigned.ipa
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Payload/ReadToSpeakAI.app/Info.plist)
           BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Payload/ReadToSpeakAI.app/Info.plist)
           BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Payload/ReadToSpeakAI.app/Info.plist)
           echo "Version: $VERSION ($BUILD)  Bundle: $BUNDLE"
-          [ "$VERSION" = "1.2.0" ] && [ "$BUILD" = "3" ] && [ "$BUNDLE" = "com.ahmed.readtospeakai" ] \
+          [ "$VERSION" = "1.3.0" ] && [ "$BUILD" = "4" ] && [ "$BUNDLE" = "com.ahmed.readtospeakai" ] \
             || { echo "ERROR: unexpected version/build/bundle"; exit 1; }
-          unzip -l ReadToSpeakAI-v1.2.0-build3-unsigned.ipa | grep -q 'Assets.car' \
+          unzip -l ReadToSpeakAI-v1.3.0-build4-unsigned.ipa | grep -q 'Assets.car' \
             || { echo "ERROR: Assets.car (icon) missing from IPA"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ReadToSpeakAI-v1.2.0-build3-unsigned
-          path: ReadToSpeakAI-v1.2.0-build3-unsigned.ipa
+          name: ReadToSpeakAI-v1.3.0-build4-unsigned
+          path: ReadToSpeakAI-v1.3.0-build4-unsigned.ipa
           if-no-files-found: error
 
       - name: Attach IPA to release (tags only)
@@ -80,5 +80,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "Read to Speak AI $GITHUB_REF_NAME" --notes "Unsigned IPA v1.2.0 build 3. Sign with your own Apple ID before installing; install over the previous version without deleting it."
-          gh release upload "$GITHUB_REF_NAME" ReadToSpeakAI-v1.2.0-build3-unsigned.ipa --clobber
+            || gh release create "$GITHUB_REF_NAME" --title "Read to Speak AI $GITHUB_REF_NAME" --notes "Unsigned IPA v1.3.0 build 4. Sign with your own Apple ID before installing; install over the previous version without deleting it."
+          gh release upload "$GITHUB_REF_NAME" ReadToSpeakAI-v1.3.0-build4-unsigned.ipa --clobber
