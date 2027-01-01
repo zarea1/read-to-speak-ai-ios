@@ -17,8 +17,6 @@ jobs:
           test -f "$ZIP"
           rm -rf /tmp/unpack && mkdir -p /tmp/unpack
           unzip -q "$ZIP" -d /tmp/unpack
-          echo "ZIP contents:"
-          find /tmp/unpack -maxdepth 3 -print | sort | head -200
           SRC=/tmp/unpack
           count=$(find /tmp/unpack -mindepth 1 -maxdepth 1 | wc -l)
           only=$(find /tmp/unpack -mindepth 1 -maxdepth 1 -type d | head -1)
@@ -26,11 +24,14 @@ jobs:
           echo "Source root: $SRC"
           test -f "$SRC/project.yml"
           grep "com.ahmed.readtospeakai" "$SRC/project.yml"
-          grep -E "1\\.5\\.0|MARKETING_VERSION" "$SRC/project.yml" || true
+          grep -E "1.5.0|MARKETING_VERSION" "$SRC/project.yml" || true
           find "$SRC" -name market.json -print
           find "$SRC" -path "*AppIcon*" -print | head -50
-          rsync -a --exclude ".git" "$SRC"/ ./
-          rm -f "$ZIP" .github/workflows/temp-unpack-v150.yml
+          echo "=== packaged build workflow diff ==="
+          diff -u .github/workflows/build-unsigned-ipa.yml "$SRC/.github/workflows/build-unsigned-ipa.yml" || true
+          echo "=== end diff ==="
+          rsync -a --exclude ".git" --exclude ".github/workflows/" "$SRC"/ ./
+          rm -f "$ZIP"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
