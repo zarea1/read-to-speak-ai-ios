@@ -1,0 +1,68 @@
+name: Temporary unpack v1.4.0
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unpack package over main and remove temporary files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, shutil, zipfile, sys
+          repo = pathlib.Path.cwd()
+          z = repo / "ReadToSpeakAI-iOS-v1.4.0-build5-source.zip"
+          dest = pathlib.Path("/tmp/pkg")
+          if dest.exists():
+              shutil.rmtree(dest)
+          dest.mkdir(parents=True)
+          with zipfile.ZipFile(z) as zf:
+              print("\n".join(zf.namelist()[:300]))
+              zf.extractall(dest)
+          entries = [p for p in dest.iterdir() if p.name != "__MACOSX"]
+          src = entries[0] if len(entries) == 1 and entries[0].is_dir() else dest
+          print(f"Source root: {src}")
+          print("Top level:", sorted(p.name for p in src.iterdir()))
+          for needle in ["1.4.0", "com.ahmed.readtospeakai"]:
+              found = False
+              for p in src.rglob("*"):
+                  if p.is_file() and p.suffix.lower() in {".yml", ".yaml", ".md", ".plist", ".swift", ".json", ".txt"} and p.stat().st_size < 2000000:
+                      if needle in p.read_text(errors="ignore"):
+                          found = True
+                          break
+              if not found:
+                  sys.exit(f"Missing {needle} in package")
+          for p in list(repo.iterdir()):
+              if p.name == ".git":
+                  continue
+              if p.is_dir() and not p.is_symlink():
+                  shutil.rmtree(p)
+              else:
+                  p.unlink()
+          for p in src.iterdir():
+              if p.name == "__MACOSX":
+                  continue
+              target = repo / p.name
+              if p.is_dir() and not p.is_symlink():
+                  shutil.copytree(p, target, symlinks=True)
+              else:
+                  shutil.copy2(p, target, follow_symlinks=False)
+          PY
+          test ! -e ReadToSpeakAI-iOS-v1.4.0-build5-source.zip
+          test ! -e .github/workflows/temp-unpack-v140.yml
+          test -f .github/workflows/build-unsigned-ipa.yml
+          ls -la
+          grep -R -n -E '1\.4\.0|com\.ahmed\.readtospeakai|CURRENT_PROJECT_VERSION|MARKETING_VERSION' project.yml README.md CHANGELOG.md 2>/dev/null || true
+          find . -path ./.git -prune -o -iname '*AppIcon*' -print
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "release: update to Read to Speak AI iOS v1.4.0 build 5"
+          git push origin HEAD:main
