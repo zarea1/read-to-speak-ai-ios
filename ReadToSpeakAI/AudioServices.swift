@@ -18,8 +18,8 @@ final class AudioSessionCoordinator: ObservableObject {
     @Published var isRecordingActive = false
     @Published var noticeAR: String? = nil
 
-    private override init() {
-        super.init()
+    private init() {
+        
         let center = NotificationCenter.default
         center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification,
                            object: nil, queue: .main) { [weak self] _ in
@@ -98,7 +98,7 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
 
     override init() {
         voiceLocale = UserDefaults.standard.string(forKey: "rts.voiceLocale") ?? "en-US"
-        super.init()
+        
         synthesizer.delegate = self
     }
 
@@ -212,7 +212,7 @@ final class RecorderService: NSObject, ObservableObject, AVAudioRecorderDelegate
     private var wasInterrupted = false
 
     override init() {
-        super.init()
+        
         let center = NotificationCenter.default
         center.addObserver(forName: AVAudioSession.interruptionNotification,
                            object: nil, queue: .main) { [weak self] note in
