@@ -15,6 +15,7 @@ struct UnitView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 header
+                sceneCard
                 canDoCard
                 stepBar
                 stepContent
@@ -39,7 +40,7 @@ struct UnitView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 LevelBadge(level: unit.level)
-                Text("الوحدة \(unit.order) من \(Content.units(for: unit.level).count)")
+                Text("الوحدة \(unit.order) من \(Content.units(for: unit.level, language: unit.language).count) • \(unit.language.titleNative)")
                     .font(.caption).foregroundStyle(Theme.muted)
                 Spacer()
                 if store.progress(for: unit).isMastered {
@@ -53,10 +54,29 @@ struct UnitView: View {
             EnglishText(text: unit.titleEN, font: .title2.bold(), color: Theme.primary)
             Text("\(unit.titleAR) • \(unit.wordCount) كلمة • \(unit.vocabulary.count) كلمات نشطة")
                 .font(.subheadline).foregroundStyle(Theme.muted)
-            Text("اضغط أي كلمة في جمل الدرس لتعرف معناها وتُحفظ في «كلماتي» بسياقها، وتحت كل جملة معناها بالعربي.")
+            Text("اضغط أي كلمة في جمل الدرس لتعرف معناها وتُحفظ في «كلماتي» \(unit.language.titleAR) بسياقها، وتحت كل جملة معناها بالعربي.")
                 .font(.caption).foregroundStyle(Theme.muted)
             AddUnknownWordButton(context: WordContext.make(
                 sentenceEN: "", unit: unit))
+        }
+    }
+
+    private var sceneCard: some View {
+        let scene = SceneCatalog.scene(for: unit)
+        return Card {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionHeader(title: "مشهد حوار الوحدة", symbol: "person.2.wave.2.fill")
+                Text("مشهد أصلي بشخصيتين مرسومتين (\(scene.speakerNames[0]) و\(scene.speakerNames[1])) في سياق «\(scene.context.titleAR)»: \(scene.lines.count) أسطر، كل كلمة قابلة للضغط ومعناها تحتها، وترجمة كاملة وسرعات وتكرار، ثم دورك في التسجيل والتحليل.")
+                    .font(.subheadline).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                NavigationLink {
+                    ScenePlayerView(unit: unit)
+                } label: {
+                    PrimaryLinkLabel(title: "افتح مشهد الحوار",
+                                     symbol: "play.rectangle.fill")
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -65,7 +85,9 @@ struct UnitView: View {
             VStack(alignment: .leading, spacing: 8) {
                 SectionHeader(title: "هدف الوحدة (Can-do)", symbol: "target")
                 Text(unit.syllabus.canDoAR).font(.subheadline)
-                Text(unit.level.equivalentsAR)
+                Text(unit.language == .english
+                     ? unit.level.equivalentsAR
+                     : "CEFR \(unit.level.rawValue) • DELE \(unit.level.rawValue) (مقابلات استرشادية لا شهادة رسمية)")
                     .font(.caption).foregroundStyle(Theme.muted)
             }
         }
@@ -147,19 +169,17 @@ struct UnitView: View {
                 ForEach(Array(unit.sentences.enumerated()), id: \.offset) { index, sentence in
                     SentenceBlock(
                         sentence: sentence,
-                        meaningAR: SentenceMeanings.meaning(unitID: unit.id,
-                                                            sentenceIndex: index),
+                        meaningAR: unit.sentenceMeaning(at: index),
                         context: WordContext.make(
                             sentenceEN: sentence,
-                            sentenceAR: SentenceMeanings.meaning(unitID: unit.id,
-                                                                 sentenceIndex: index) ?? "",
+                            sentenceAR: unit.sentenceMeaning(at: index) ?? "",
                             unit: unit),
                         meaningsVisible: meaningsVisible)
                 }
                 HStack(spacing: 8) {
-                    SecondaryButton(title: "بطيء", symbol: "tortoise.fill") { speech.speakSlowly(unit.textEN) }
-                    SecondaryButton(title: "طبيعي", symbol: "speaker.wave.2.fill") { speech.speakNaturally(unit.textEN) }
-                    SecondaryButton(title: "سريع", symbol: "hare.fill") { speech.speakFast(unit.textEN) }
+                    SecondaryButton(title: "بطيء", symbol: "tortoise.fill") { speech.speakSlowly(unit.textEN, language: unit.language) }
+                    SecondaryButton(title: "طبيعي", symbol: "speaker.wave.2.fill") { speech.speakNaturally(unit.textEN, language: unit.language) }
+                    SecondaryButton(title: "سريع", symbol: "hare.fill") { speech.speakFast(unit.textEN, language: unit.language) }
                 }
                 if speech.isSpeaking {
                     HStack(spacing: 8) {
@@ -191,19 +211,17 @@ struct UnitView: View {
                 if sentences.indices.contains(index) {
                     SentenceBlock(
                         sentence: sentences[index],
-                        meaningAR: SentenceMeanings.meaning(unitID: unit.id,
-                                                            sentenceIndex: index),
+                        meaningAR: unit.sentenceMeaning(at: index),
                         context: WordContext.make(
                             sentenceEN: sentences[index],
-                            sentenceAR: SentenceMeanings.meaning(unitID: unit.id,
-                                                                 sentenceIndex: index) ?? "",
+                            sentenceAR: unit.sentenceMeaning(at: index) ?? "",
                             unit: unit),
                         font: .title3.weight(.semibold), color: Theme.primary,
                         meaningsVisible: meaningsVisible)
                     MeaningsToggle(visible: $meaningsVisible)
                     HStack(spacing: 8) {
-                        SecondaryButton(title: "بطيء", symbol: "tortoise.fill") { speech.speakSlowly(sentences[index]) }
-                        SecondaryButton(title: "طبيعي", symbol: "speaker.wave.2.fill") { speech.speakNaturally(sentences[index]) }
+                        SecondaryButton(title: "بطيء", symbol: "tortoise.fill") { speech.speakSlowly(sentences[index], language: unit.language) }
+                        SecondaryButton(title: "طبيعي", symbol: "speaker.wave.2.fill") { speech.speakNaturally(sentences[index], language: unit.language) }
                     }
                 }
                 HStack(spacing: 8) {
@@ -230,16 +248,15 @@ struct UnitView: View {
                 ForEach(Array(unit.sentences.enumerated()), id: \.offset) { index, sentence in
                     SentenceBlock(
                         sentence: sentence,
-                        meaningAR: SentenceMeanings.meaning(unitID: unit.id,
-                                                            sentenceIndex: index),
+                        meaningAR: unit.sentenceMeaning(at: index),
                         context: WordContext.make(
                             sentenceEN: sentence,
-                            sentenceAR: SentenceMeanings.meaning(unitID: unit.id,
-                                                                 sentenceIndex: index) ?? "",
+                            sentenceAR: unit.sentenceMeaning(at: index) ?? "",
                             unit: unit),
                         meaningsVisible: meaningsVisible)
                 }
-                RecordingPanel(recorder: recorder, targetText: unit.textEN, analyze: true) { result in
+                RecordingPanel(recorder: recorder, targetText: unit.textEN,
+                               analyze: true, language: unit.language) { result in
                     store.recordAnalysis(result, unit: unit)
                 }
                 Text("يُطلب إذن الميكروفون ثم إذن التعرف على الكلام قبل التسجيل. رفض إذن التعرف لا يمنعك من التسجيل والاستماع والمقارنة بنفسك.")
@@ -260,7 +277,7 @@ struct UnitView: View {
                     HStack(alignment: .top, spacing: 12) {
                         IconButton(symbol: "speaker.wave.2.fill",
                                    label: "انطق \(item.word)") {
-                            speech.speakNaturally("\(item.word). \(item.phrase).")
+                            speech.speakNaturally("\(item.word). \(item.phrase).", language: unit.language)
                         }
                         VStack(alignment: .leading, spacing: 4) {
                             TappableSentence(
@@ -274,6 +291,10 @@ struct UnitView: View {
                                 context: WordContext.make(
                                     sentenceEN: item.phrase, unit: unit),
                                 font: .caption, color: Theme.muted)
+                            if !item.exampleAR.isEmpty {
+                                Text(item.exampleAR)
+                                    .font(.caption).foregroundStyle(Theme.muted)
+                            }
                             if let mastery = store.vocabMastery[item.word], mastery > 0 {
                                 Text("إتقان: \(mastery)/5"
                                      + (store.reviewDue[item.word].map { " • مراجعة: \($0)" } ?? ""))
@@ -318,12 +339,10 @@ struct UnitView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         SentenceBlock(
                             sentence: question,
-                            meaningAR: SentenceMeanings.conversationQuestions[unit.id]
-                                .flatMap { $0.indices.contains(qIndex) ? $0[qIndex] : nil },
+                            meaningAR: unit.questionMeaning(at: qIndex),
                             context: WordContext.make(
                                 sentenceEN: question,
-                                sentenceAR: SentenceMeanings.conversationQuestions[unit.id]
-                                    .flatMap { $0.indices.contains(qIndex) ? $0[qIndex] : nil } ?? "",
+                                sentenceAR: unit.questionMeaning(at: qIndex) ?? "",
                                 unit: unit),
                             font: .body.weight(.semibold),
                             meaningsVisible: meaningsVisible)
@@ -344,13 +363,16 @@ struct UnitView: View {
                         .stroke(Theme.line.opacity(0.35), lineWidth: 1))
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                RecordingPanel(recorder: speakRecorder, targetText: unit.textEN, analyze: false)
+                RecordingPanel(recorder: speakRecorder, targetText: unit.textEN,
+                               analyze: false, language: unit.language)
                 Text("سجّل إجابتك واسمعها: هل الجمل كاملة؟ هل استخدمت كلمة نشطة واحدة على الأقل؟")
                     .font(.caption).foregroundStyle(Theme.muted)
                 Divider()
                 taskBox(title: "مهمة الكتابة", symbol: "pencil.line",
                         text: unit.syllabus.writingTaskAR)
-                TextField("اكتب هنا بالإنجليزية… (يُحفظ تلقائيًا ويُصدَّر مع تقدمك)",
+                TextField(unit.language == .english
+                          ? "اكتب هنا بالإنجليزية… (يُحفظ تلقائيًا ويُصدَّر مع تقدمك)"
+                          : "اكتب هنا بالإسبانية… (يُحفظ تلقائيًا ويُصدَّر مع تقدمك)",
                           text: Binding(
                             get: { store.writingAnswer(for: unit) },
                             set: { store.setWritingAnswer($0, for: unit) }
@@ -403,7 +425,7 @@ struct UnitView: View {
                 Toggle("أعدت قراءة النص كاملًا بصوت عالٍ اليوم", isOn: $reviewDone)
                     .font(.subheadline)
                 SecondaryButton(title: "استمع للنص مرة أخيرة", symbol: "speaker.wave.2.fill") {
-                    speech.speakNaturally(unit.textEN)
+                    speech.speakNaturally(unit.textEN, language: unit.language)
                 }
             }
         }

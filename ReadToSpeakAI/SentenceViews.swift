@@ -16,12 +16,14 @@ struct WordTapRequest: Identifiable {
 extension WordContext {
     static func make(sentenceEN: String, sentenceAR: String = "",
                      unit: LearningUnit? = nil, level: CEFRLevel? = nil,
-                     sourceTitle: String = "") -> WordContext {
+                     sourceTitle: String = "",
+                     language: LearningLanguage? = nil) -> WordContext {
         WordContext(sentenceEN: sentenceEN, sentenceAR: sentenceAR,
                     unitID: unit?.id ?? "",
                     unitTitle: unit.map { "\($0.titleAR) — \($0.titleEN)" } ?? sourceTitle,
                     level: unit?.level.rawValue ?? level?.rawValue ?? "",
-                    date: Date())
+                    date: Date(),
+                    language: (language ?? unit?.language ?? .english).rawValue)
     }
 }
 
@@ -86,7 +88,7 @@ struct TappableSentence: View {
             ForEach(Array(tokens.enumerated()), id: \.offset) { _, token in
                 Button {
                     let term = token.trimmingCharacters(
-                        in: CharacterSet(charactersIn: ".,!?;:\"'()[]{}—–-"))
+                        in: CharacterSet(charactersIn: ".,!?;:¿¡\"'()[]{}—–-"))
                     if !term.isEmpty {
                         request = WordTapRequest(term: term, context: context)
                     }
@@ -155,7 +157,9 @@ struct SentenceBlock: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Theme.Space.row) {
                     actionChip("استمع", symbol: "speaker.wave.2.fill") {
-                        speech.speakSlowly(sentence)
+                        speech.speakSlowly(
+                            sentence,
+                            language: LearningLanguage.from(context.language))
                     }
                     if meaningAR != nil {
                         actionChip(visible ? "إخفاء المعنى" : "إظهار المعنى",

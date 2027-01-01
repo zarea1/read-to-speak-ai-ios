@@ -2,6 +2,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct RootView: View {
+    @EnvironmentObject private var store: ProgressStore
+    @EnvironmentObject private var speech: SpeechService
+
     var body: some View {
         TabView {
             TodayView()
@@ -15,6 +18,69 @@ struct RootView: View {
             ProgressViewTab()
                 .tabItem { Label("تقدمي", systemImage: "chart.bar.fill") }
         }
+        .onAppear { speech.setLanguage(store.selectedLanguage) }
+        .onChange(of: store.selectedLanguage) { _, language in
+            speech.setLanguage(language)
+        }
+    }
+}
+
+/// اختيار لغة التعلم الواضح: بطاقتان English / Español بعدد وحدات
+/// كل لغة ومستوياتها، والتبديل يحفظ تقدم كل لغة وكلماتها منفصلة.
+struct LanguagePickerView: View {
+    @EnvironmentObject private var store: ProgressStore
+    @EnvironmentObject private var speech: SpeechService
+
+    var body: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader(title: "لغة التعلم", symbol: "globe")
+                HStack(spacing: 12) {
+                    languageCard(.english,
+                                 detail: "84 وحدة • A2–C2 • 12 لكل مستوى")
+                    languageCard(.spanish,
+                                 detail: "48 وحدة • A1–C2 • 8 لكل مستوى")
+                }
+                Text("تقدم وكلمات ومستوى ولهجة كل لغة منفصلة تمامًا؛ التبديل لا يخلط ولا يحذف شيئًا. الفجوة معلنة: الإسبانية 48 وحدة مقابل 84 إنجليزية.")
+                    .font(.caption).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func languageCard(_ language: LearningLanguage,
+                              detail: String) -> some View {
+        let selected = store.selectedLanguage == language
+        return Button {
+            store.switchLanguage(to: language)
+            speech.setLanguage(language)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(language.titleNative)
+                        .font(.headline)
+                        .environment(\.layoutDirection, .leftToRight)
+                    Spacer(minLength: 0)
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                    }
+                }
+                Text(language.titleAR).font(.subheadline.weight(.bold))
+                Text(detail).font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .foregroundStyle(selected ? .white : Theme.primary)
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
+            .background(selected ? Theme.primary : Theme.surfaceMuted)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.inner,
+                                        style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.inner,
+                                           style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("تعلم \(language.titleAR) \(language.titleNative)")
     }
 }
 
@@ -29,6 +95,7 @@ struct TodayView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header
+                    LanguagePickerView()
                     levelPicker
                     todayUnitCard
                     wordsCard
@@ -55,13 +122,17 @@ struct TodayView: View {
                             .font(.title3.weight(.bold))
                             .foregroundStyle(.white)
                             .environment(\.layoutDirection, .leftToRight)
-                        Text("تعلّم الإنجليزية بالقراءة بصوت عالٍ")
+                        Text(store.selectedLanguage == .english
+                             ? "تعلّم الإنجليزية بالقراءة بصوت عالٍ"
+                             : "تعلّم الإسبانية بالقراءة بصوت عالٍ")
                             .font(.subheadline)
                             .foregroundStyle(.white.opacity(0.85))
                     }
                     Spacer(minLength: 0)
                 }
-                Text("للبالغين الذين يتعلمون الإنجليزية من مستوى A2 إلى C2: في كل وحدة تستمع إلى نص قصير، تقرأه بصوت عالٍ وتسجّل قراءتك، ثم يقارن التطبيق كلماتك بالنص ويوضح لك ما يحتاج إلى تدريب.")
+                Text(store.selectedLanguage == .english
+                     ? "للبالغين الذين يتعلمون الإنجليزية من مستوى A2 إلى C2: في كل وحدة تستمع إلى نص قصير، تقرأه بصوت عالٍ وتسجّل قراءتك، ثم يقارن التطبيق كلماتك بالنص ويوضح لك ما يحتاج إلى تدريب."
+                     : "للبالغين الذين يتعلمون الإسبانية من مستوى A1 إلى C2: في كل وحدة تستمع إلى نص ومشهد حوار، تقرأ بصوت عالٍ وتسجّل قراءتك، ثم يقارن التطبيق كلماتك بالنص ويوضح لك ما يحتاج إلى تدريب.")
                     .font(.subheadline)
                     .foregroundStyle(.white)
                     .lineSpacing(3)
@@ -74,11 +145,14 @@ struct TodayView: View {
             PhotoView(name: "HeroReading",
                       accessibilityLabel: "متعلم يقرأ كتابًا بصوت عالٍ ويسجّل صوته بالهاتف")
             HStack(spacing: Theme.Space.row) {
-                factText("\(Content.units.count)", "وحدة")
+                factText("\(Content.units(for: store.selectedLanguage).count)", "وحدة")
                 Spacer()
-                factText("7", "مستويات A2–C2")
+                factText(store.selectedLanguage == .english ? "7" : "6",
+                         store.selectedLanguage == .english
+                            ? "مستويات A2–C2" : "مستويات A1–C2")
                 Spacer()
-                factText("6", "خطوات في كل وحدة")
+                factText("\(Content.units(for: store.selectedLanguage).count)",
+                         "مشهد حوار")
             }
             .padding(.horizontal, 4)
         }
@@ -97,7 +171,7 @@ struct TodayView: View {
                 SectionHeader(title: "مستواك الحالي", symbol: "target")
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(CEFRLevel.allCases) { level in
+                        ForEach(store.selectedLanguage.levels) { level in
                             ChoiceChip(title: level.rawValue,
                                        selected: store.currentLevel == level) {
                                 store.currentLevel = level
@@ -149,7 +223,7 @@ struct TodayView: View {
     private var wordsCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                SectionHeader(title: "كلماتي — قاعدة كلماتك الشخصية",
+                SectionHeader(title: "كلماتي \(store.selectedLanguage.titleAR) — قاعدة كلماتك الشخصية",
                               symbol: "text.book.closed.fill")
                 Text(store.personalWords.isEmpty
                      ? "اضغط أي كلمة في جملة درس، أو اسأل «الكلمة دي معناها إيه؟» وستُحفظ الكلمة هنا بمعناها ونطقها وسياقها وتاريخها ومستواها، مع بطاقات مراجعة متباعدة واختبار حفظ."
@@ -183,11 +257,13 @@ struct TodayView: View {
                         HStack(spacing: Theme.Space.row) {
                             IconButton(symbol: "speaker.wave.2.fill",
                                        label: "انطق \(word)") {
-                                speech.speakSlowly(word)
+                                speech.speakSlowly(
+                                    word, language: store.selectedLanguage)
                             }
                             WordChipButton(word: word, context: WordContext.make(
                                 sentenceEN: "", level: store.currentLevel,
-                                sourceTitle: "مراجعة متباعدة مستحقة"))
+                                sourceTitle: "مراجعة متباعدة مستحقة",
+                                language: store.selectedLanguage))
                             Spacer()
                             Button {
                                 store.advanceMastery(word: word)
@@ -208,7 +284,25 @@ struct TodayView: View {
         }
     }
 
+    @ViewBuilder
     private var levelTestCard: some View {
+        if store.selectedLanguage == .spanish {
+            Card {
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionHeader(title: "مشهد حوار وحدة اليوم",
+                                  symbol: "person.2.wave.2.fill")
+                    Text("لكل وحدة إسبانية مشهد حوار أصلي من 6 أسطر على الأقل بشخصيتين مرسومتين، مع معنى كل كلمة وترجمة كل سطر ودورك في التسجيل والتحليل.")
+                        .font(.subheadline).foregroundStyle(Theme.muted)
+                    NavigationLink {
+                        ScenePlayerView(unit: store.nextUnit)
+                    } label: {
+                        SecondaryLinkLabel(title: "افتح مشهد الوحدة",
+                                           symbol: "play.rectangle.fill")
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        } else {
         Card {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: "اختبار انتقال المستوى",
@@ -226,10 +320,11 @@ struct TodayView: View {
                 .buttonStyle(.plain)
             }
         }
+        }
     }
 
     private var dailyDrillCard: some View {
-        let drills = PronunciationContent.drills
+        let drills = PronunciationContent.drills(for: store.selectedLanguage)
         let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
         let drill = drills[day % drills.count]
         return Card {
@@ -238,12 +333,16 @@ struct TodayView: View {
                               symbol: drill.kind.symbol)
                 SentenceBlock(
                     sentence: drill.promptEN,
-                    meaningAR: SentenceMeanings.drills[drill.id],
+                    meaningAR: drill.meaningAR.isEmpty
+                        ? SentenceMeanings.drills[drill.id] : drill.meaningAR,
                     context: WordContext.make(
                         sentenceEN: drill.promptEN,
-                        sentenceAR: SentenceMeanings.drills[drill.id] ?? "",
+                        sentenceAR: drill.meaningAR.isEmpty
+                            ? (SentenceMeanings.drills[drill.id] ?? "")
+                            : drill.meaningAR,
                         level: store.currentLevel,
-                        sourceTitle: "تمرين نطق اليوم: \(drill.titleAR)"),
+                        sourceTitle: "تمرين نطق اليوم: \(drill.titleAR)",
+                        language: drill.language),
                     font: .body.weight(.semibold))
                 Text(drill.tipAR).font(.subheadline).foregroundStyle(Theme.muted)
             }
@@ -314,12 +413,16 @@ struct PathView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("المسار الكامل: A2 → B1 → B1+ → B2 → B2+ → C1 → C2")
+                    Text(store.selectedLanguage == .english
+                         ? "المسار الكامل: A2 → B1 → B1+ → B2 → B2+ → C1 → C2"
+                         : "المسار الكامل: A1 → A2 → B1 → B2 → C1 → C2")
                         .font(.headline).foregroundStyle(Theme.primary)
                         .environment(\.layoutDirection, .leftToRight)
-                    Text("\(Content.units.count) وحدة أصلية، 12 وحدة في كل مستوى، لكل وحدة هدف can-do وقواعد ونطق ومهام استماع وقراءة ومحادثة وكتابة ومراجعة متباعدة. تستطيع فتح أي وحدة، لكن التدرج بالترتيب يعطي أفضل نتيجة.")
+                    Text(store.selectedLanguage == .english
+                         ? "84 وحدة إنجليزية أصلية، 12 وحدة في كل مستوى، لكل وحدة هدف can-do وقواعد ونطق ومشهد حوار ومهام استماع وقراءة ومحادثة وكتابة ومراجعة متباعدة. تستطيع فتح أي وحدة، لكن التدرج بالترتيب يعطي أفضل نتيجة."
+                         : "48 وحدة إسبانية أصلية، 8 وحدات في كل مستوى A1–C2، لكل وحدة هدف وقواعد ومفردات بمعنى عربي ومثال ونص مترجم الجمل وأسئلة محادثة ومشهد حوار من 6 أسطر على الأقل. الفجوة عن الإنجليزية (84 وحدة) معلنة، والتدرج بالترتيب يعطي أفضل نتيجة.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
-                    ForEach(CEFRLevel.allCases) { level in
+                    ForEach(store.selectedLanguage.levels) { level in
                         levelSection(level)
                     }
                 }
@@ -347,7 +450,8 @@ struct PathView: View {
                 }
                 ProgressTrack(fraction: store.levelFraction(level))
                 Text(level.equivalentsAR).font(.caption).foregroundStyle(Theme.muted)
-                ForEach(Content.units(for: level)) { unit in
+                ForEach(Content.units(for: level,
+                                      language: store.selectedLanguage)) { unit in
                     Divider()
                     NavigationLink {
                         UnitView(unit: unit)
@@ -356,6 +460,7 @@ struct PathView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                if store.selectedLanguage == .english {
                 Divider()
                 NavigationLink {
                     LevelTestView(level: level)
@@ -375,6 +480,7 @@ struct PathView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                }
             }
         }
     }
@@ -423,6 +529,7 @@ struct ProgressViewTab: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    LanguagePickerView()
                     summaryCard
                     myWordsCard
                     levelsCard
@@ -441,7 +548,7 @@ struct ProgressViewTab: View {
             .fileExporter(isPresented: $showingExporter,
                           document: ProgressDocument(data: store.exportData()),
                           contentType: .json,
-                          defaultFilename: "ReadToSpeakAI-progress-v3") { result in
+                          defaultFilename: "ReadToSpeakAI-progress-v4") { result in
                 if case .failure(let error) = result {
                     store.importMessage = "تعذّر تصدير الملف: \(error.localizedDescription)"
                 }
@@ -474,8 +581,8 @@ struct ProgressViewTab: View {
     private var summaryCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                SectionHeader(title: "ما أنجزته حتى الآن", symbol: "chart.bar.fill")
-                Text("أرقامك من عملك الفعلي داخل التطبيق، لا تقديرات تسويقية.")
+                SectionHeader(title: "ما أنجزته في \(store.selectedLanguage.titleAR) حتى الآن", symbol: "chart.bar.fill")
+                Text("أرقام \(store.selectedLanguage.titleAR) وحدها من عملك الفعلي داخل التطبيق، لا تقديرات تسويقية ولا خلط مع اللغة الأخرى.")
                     .font(.caption).foregroundStyle(Theme.muted)
                 MetricRow(label: "وحدات مكتملة", value: "\(store.completedUnitsCount) من \(store.totalUnits)", meaning:
                            "أنهيت خطواتها الست كلها")
@@ -491,8 +598,8 @@ struct ProgressViewTab: View {
                            "وحدات بلغت دقة قراءتها ٨٥٪ فأكثر")
                 MetricRow(label: "مراجعة مستحقة اليوم", value: "\(store.dueReviewWords.count) كلمة", meaning:
                            "كلمات حان موعد مراجعتها المتباعدة")
-                MetricRow(label: "كلماتي الشخصية", value: "\(store.personalWords.count) كلمة", meaning:
-                           "كلمات سألت عنها محفوظة بسياقاتها، منها \(store.duePersonalWords.count) مستحقة اليوم")
+                MetricRow(label: "كلماتي \(store.selectedLanguage.titleAR)", value: "\(store.personalWords.count) كلمة", meaning:
+                           "كلمات \(store.selectedLanguage.titleAR) وحدها محفوظة بسياقاتها، منها \(store.duePersonalWords.count) مستحقة اليوم")
             }
         }
     }
@@ -500,8 +607,8 @@ struct ProgressViewTab: View {
     private var myWordsCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                SectionHeader(title: "كلماتي", symbol: "text.book.closed.fill")
-                Text("قاعدة كلماتك الشخصية: \(store.personalWords.count) كلمة محفوظة بسياقاتها، \(store.duePersonalWords.count) مستحقة اليوم، \(store.personalWords.filter { $0.status == .known }.count) حفظتها. بحث وفلترة وبطاقات مراجعة واختبار حفظ وتصدير واستيراد.")
+                SectionHeader(title: "كلماتي \(store.selectedLanguage.titleAR)", symbol: "text.book.closed.fill")
+                Text("قاعدة كلماتك \(store.selectedLanguage.titleAR) الشخصية: \(store.personalWords.count) كلمة محفوظة بسياقاتها، \(store.duePersonalWords.count) مستحقة اليوم، \(store.personalWords.filter { $0.status == .known }.count) حفظتها. بحث وفلترة وبطاقات مراجعة واختبار حفظ وتصدير واستيراد.")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 NavigationLink {
                     WordsView()
@@ -518,7 +625,7 @@ struct ProgressViewTab: View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: "تقدم المستويات", symbol: "map.fill")
-                ForEach(CEFRLevel.allCases) { level in
+                ForEach(store.selectedLanguage.levels) { level in
                     HStack(spacing: Theme.Space.inner) {
                         LevelBadge(level: level)
                         ProgressTrack(fraction: store.levelFraction(level), height: 9)
@@ -547,7 +654,8 @@ struct ProgressViewTab: View {
                                            context: WordContext.make(
                                             sentenceEN: "",
                                             level: store.currentLevel,
-                                            sourceTitle: "كلمة تتكرر أخطاؤك فيها"))
+                                            sourceTitle: "كلمة تتكرر أخطاؤك فيها",
+                                            language: store.selectedLanguage))
                             Spacer()
                             Text("فاتتك \(item.count) مرة")
                                 .font(.caption).foregroundStyle(Theme.danger)
@@ -564,7 +672,12 @@ struct ProgressViewTab: View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: "اختبارات الانتقال", symbol: "checkmark.circle.fill")
-                ForEach(CEFRLevel.allCases) { level in
+                if store.selectedLanguage == .spanish {
+                    Text("اختبارات الانتقال الحالية للإنجليزية فقط؛ تقدمك الإسباني يُقاس بإكمال الوحدات ودقة القراءة والمشاهد، ونتائج الإنجليزية محفوظة منفصلة كما هي.")
+                        .font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                ForEach(store.selectedLanguage == .english
+                        ? CEFRLevel.englishLevels : []) { level in
                     HStack(spacing: 12) {
                         LevelBadge(level: level)
                         if let result = store.assessments[level.rawValue] {
@@ -595,16 +708,18 @@ struct ProgressViewTab: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: "إعدادات الصوت والتعرف", symbol: "waveform")
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("لغة التعرف على كلامك").font(.subheadline.bold())
+                    Text("لهجة التعرف على كلامك \(store.selectedLanguage.titleAR)").font(.subheadline.bold())
                     HStack(spacing: 8) {
-                        ForEach(["en-US", "en-GB"], id: \.self) { locale in
-                            ChoiceChip(title: locale == "en-US" ? "أمريكية en-US" : "بريطانية en-GB",
+                        ForEach(store.selectedLanguage.voiceLocales, id: \.self) { locale in
+                            ChoiceChip(title: store.selectedLanguage.recognitionLocaleTitleAR(locale),
                                        selected: store.recognitionLocale == locale) {
                                 store.recognitionLocale = locale
                             }
                         }
                     }
-                    Text("جرّب البريطانية إن كنت تنطق بلكنة بريطانية أو ساء التعرف بالأمريكية، والعكس. عند فشل التعرف على الجهاز يجرب التطبيق خدمة Apple ثم اللغة الأخرى تلقائيًا.")
+                    Text(store.selectedLanguage == .english
+                         ? "جرّب البريطانية إن كنت تنطق بلكنة بريطانية أو ساء التعرف بالأمريكية، والعكس. عند فشل التعرف على الجهاز يجرب التطبيق خدمة Apple ثم اللهجة الأخرى تلقائيًا."
+                         : "جرّب لهجة إسبانيا es-ES أو المكسيك es-MX بحسب نطقك. عند فشل التعرف على الجهاز يجرب التطبيق خدمة Apple ثم اللهجة الإسبانية الأخرى تلقائيًا، ولا يسقط للإنجليزية.")
                         .font(.caption).foregroundStyle(Theme.muted)
                 }
                 AudioVoicePicker()
@@ -616,7 +731,7 @@ struct ProgressViewTab: View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: "المزامنة اليدوية مع الموقع", symbol: "arrow.triangle.2.circlepath")
-                Text("صدّر تقدمك ملف JSON (صيغة v3: وحدات وقاعدة كلماتك الشخصية بسياقاتها ومراجعة متباعدة وكتابة واختبارات وإعدادات) واستورده في الموقع، أو العكس. الاستيراد يقبل صيغتي v1 وv2 القديمتين وصيغ الموقع المختلفة وملف كلمات فقط، ويدمج دون تكرار ودون مسح نتيجتك الأفضل أو تخفيض مستواك. لا توجد مزامنة سحابية تلقائية في هذا الإصدار.")
+                Text("صدّر تقدمك ملف JSON (صيغة v4: قسم منفصل لكل لغة — إنجليزية وإسبانية — بوحداتها وكلماتها ومستواها ولهجتها، مع مرآة إنجليزية للتوافق الرجعي) واستورده في الموقع، أو العكس. الاستيراد يقبل v1 وv2 وv3 القديمة (تُعدّ إنجليزية) وصيغ الموقع وملف كلمات فقط، ويدمج كل لغة في قسمها دون تكرار أو خلط أو مسح نتيجتك الأفضل أو تخفيض مستواك. لا توجد مزامنة سحابية تلقائية.")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 HStack(spacing: 12) {
                     SecondaryButton(title: "تصدير JSON", symbol: "square.and.arrow.up") {
@@ -654,7 +769,7 @@ struct ProgressViewTab: View {
             HStack(alignment: .top, spacing: Theme.Space.inner) {
                 LogoTile(size: 44)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Read to Speak AI — الإصدار 1.3.0 (بناء 4)")
+                    Text("Read to Speak AI — الإصدار 1.4.0 (بناء 5)")
                         .font(.headline).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("تقدمك وتسجيلاتك تبقى على هاتفك. التعرف على الكلام يفضّل المعالجة على الجهاز متى توفرت، وعند فشلها يستخدم خدمة Apple. ثبّت التحديثات فوق النسخة الحالية دون حذفها حتى لا يضيع تقدمك.")
@@ -667,22 +782,31 @@ struct ProgressViewTab: View {
     }
 }
 
-/// اختيار لغة صوت النطق النموذجي (en-US / en-GB)
+/// اختيار لهجة صوت النطق للغة النشطة (en-US/en-GB أو es-ES/es-MX)،
+/// ولكل لغة لهجتها المحفوظة منفصلة عن الأخرى.
 struct AudioVoicePicker: View {
+    @EnvironmentObject private var store: ProgressStore
     @EnvironmentObject private var speech: SpeechService
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("لغة صوت النطق النموذجي").font(.subheadline.bold())
+            Text("لهجة صوت النطق \(store.selectedLanguage.titleAR)")
+                .font(.subheadline.bold())
             HStack(spacing: 8) {
-                ForEach(["en-US", "en-GB"], id: \.self) { locale in
-                    ChoiceChip(title: locale == "en-US" ? "أمريكي en-US" : "بريطاني en-GB",
-                               selected: speech.voiceLocale == locale) {
-                        speech.voiceLocale = locale
-                        speech.speakNaturally("Hello, let us practise English together.")
+                ForEach(store.selectedLanguage.voiceLocales, id: \.self) { locale in
+                    ChoiceChip(
+                        title: store.selectedLanguage.voiceLocaleTitleAR(locale),
+                        selected: speech.voiceLocale == locale) {
+                        speech.setVoiceLocale(locale,
+                                              for: store.selectedLanguage)
+                        speech.speakNaturally(
+                            store.selectedLanguage == .english
+                                ? "Hello, let us practise English together."
+                                : "Hola, vamos a practicar español juntos.",
+                            language: store.selectedLanguage)
                     }
                 }
             }
-            Text("اضغط لسماع عيّنة وحفظ الاختيار.")
+            Text("اضغط لسماع عيّنة وحفظ لهجة هذه اللغة وحدها.")
                 .font(.caption).foregroundStyle(Theme.muted)
         }
     }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// هوية Read to Speak AI (v1.3.0) — موحّدة مع الموقع المنشور:
+/// هوية Read to Speak AI (v1.4.0) — موحّدة مع الموقع المنشور:
 /// بترولي عميق #0B4F5C ودرجاته #07333D/#0E6B7A/#E1EEF0 على عاجي
 /// دافئ #FAF7F0 ورمادي دافئ #F0EBE0/#E2DCCF/#5F6E75، وذهبي
 /// #C9A227 داخل اللوجو فقط. خط نظام واحد (SF)، مسافات 4/8/12/16،
@@ -173,7 +173,7 @@ struct SplashView: View {
                     Text("من القراءة إلى التحدث")
                         .font(.headline)
                         .foregroundStyle(Theme.primary)
-                    Text("84 وحدة من A2 إلى C2، معنى عربي تحت كل جملة، و«كلماتي» لحفظ كلماتك ومراجعتها.")
+                    Text("إنجليزية 84 وحدة A2–C2 وإسبانية 48 وحدة A1–C2، مشهد حوار لكل وحدة، معنى عربي تحت كل جملة، و«كلماتي» منفصلة لكل لغة.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)

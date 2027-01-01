@@ -88,7 +88,7 @@ struct WordsView: View {
         .fileExporter(isPresented: $showingExporter,
                       document: ProgressDocument(data: store.exportWordsData()),
                       contentType: .json,
-                      defaultFilename: "ReadToSpeakAI-my-words-v3") { result in
+                      defaultFilename: "ReadToSpeakAI-my-words-v4") { result in
             if case .failure(let error) = result {
                 store.importMessage = "تعذّر تصدير الكلمات: \(error.localizedDescription)"
             }
@@ -122,10 +122,14 @@ struct WordsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: "الكلمة دي معناها إيه؟",
                               symbol: "text.book.closed.fill")
-                Text("اكتب كلمة أو عبارة إنجليزية. إن ضبطت خادم AI في «تقدمي» يأتي المعنى العربي حسب السياق مع النطق والمثال والمرادفات والتصريفات، وإلا نستخدم قاموسًا حرًا وترجمة آلية معلنة، أو مفردات المنهج دون إنترنت. تُحفظ الكلمة تلقائيًا هنا.")
+                Text(store.selectedLanguage == .english
+                     ? "اكتب كلمة أو عبارة إنجليزية. إن ضبطت خادم AI في «تقدمي» يأتي المعنى العربي حسب السياق مع النطق والمثال والمرادفات والتصريفات، وإلا نستخدم قاموسًا حرًا وترجمة آلية معلنة، أو مفردات المنهج دون إنترنت. تُحفظ الكلمة تلقائيًا في كلماتك الإنجليزية."
+                     : "اكتب كلمة أو عبارة إسبانية (باللكنات وñ كما هي). إن ضبطت خادم AI في «تقدمي» يأتي المعنى العربي حسب السياق، وإلا نستخدم مفردات منهج الإسبانية دون إنترنت أو ترجمة آلية معلنة. تُحفظ الكلمة تلقائيًا في كلماتك الإسبانية منفصلة عن الإنجليزية.")
                     .font(.caption).foregroundStyle(Theme.muted)
                 HStack(spacing: 8) {
-                    TextField("example: resilient / take into account", text: $askTerm)
+                    TextField(store.selectedLanguage == .english
+                              ? "example: resilient / take into account"
+                              : "ejemplo: mañana / tener en cuenta", text: $askTerm)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .appField(english: true)
@@ -136,7 +140,8 @@ struct WordsView: View {
                                 term: term,
                                 context: WordContext.make(
                                     sentenceEN: "", level: store.currentLevel,
-                                    sourceTitle: "سؤال مباشر من كلماتي"))
+                                    sourceTitle: "سؤال مباشر من كلماتي",
+                                    language: store.selectedLanguage))
                             askTerm = ""
                         }
                     } label: {
@@ -157,7 +162,7 @@ struct WordsView: View {
     private var statsCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                SectionHeader(title: "قاعدة كلماتك", symbol: "chart.bar.fill")
+                SectionHeader(title: "قاعدة كلماتك \(store.selectedLanguage.titleAR)", symbol: "chart.bar.fill")
                 MetricRow(label: "كلمات محفوظة", value: "\(store.personalWords.count)", meaning:
                         "كل كلمة سألت عنها أو ضغطت عليها في درس")
                 MetricRow(label: "مستحقة للمراجعة اليوم", value: "\(store.duePersonalWords.count)", meaning:
@@ -203,7 +208,7 @@ struct WordsView: View {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(Theme.muted)
                         .accessibilityHidden(true)
-                    TextField("ابحث بكلمة إنجليزية أو معنى عربي أو جملة…", text: $searchText)
+                    TextField("ابحث بكلمة \(store.selectedLanguage.titleAR) أو معنى عربي أو جملة…", text: $searchText)
                 }
                 .appField()
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -231,7 +236,7 @@ struct WordsView: View {
                     Spacer()
                     Menu {
                         Button("كل المستويات") { levelFilter = "كل المستويات" }
-                        ForEach(CEFRLevel.allCases) { level in
+                        ForEach(store.selectedLanguage.levels) { level in
                             Button(level.rawValue) { levelFilter = level.rawValue }
                         }
                     } label: {
@@ -275,6 +280,14 @@ struct WordsView: View {
                             .font(.headline)
                             .foregroundStyle(Theme.primary)
                             .environment(\.layoutDirection, .leftToRight)
+                        Text(word.learningLanguage.titleNative)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.primary)
+                            .padding(.horizontal, 8)
+                            .frame(minHeight: 24)
+                            .background(Theme.primarySurface)
+                            .clipShape(Capsule())
+                            .environment(\.layoutDirection, .leftToRight)
                         if !word.level.isEmpty {
                             Text(word.level).font(.caption.weight(.bold))
                                 .foregroundStyle(Theme.muted)
@@ -298,7 +311,7 @@ struct WordsView: View {
             .buttonStyle(.plain)
             IconButton(symbol: "speaker.wave.2.fill",
                        label: "انطق \(word.word)") {
-                speech.speakSlowly(word.word)
+                speech.speakSlowly(word.word, language: word.learningLanguage)
             }
         }
         .padding(Theme.Space.inner)
@@ -310,7 +323,7 @@ struct WordsView: View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: "تصدير واستيراد الكلمات", symbol: "arrow.triangle.2.circlepath")
-                Text("صدّر قاعدة كلماتك JSON (حقول v3 نفسها في مزامنة التقدم) واستوردها في الموقع أو العكس. الاستيراد يدمج دون تكرار ودون حذف سياقاتك، ويقبل ملف تقدم كامل أو ملف كلمات فقط.")
+                Text("صدّر قاعدة كلماتك JSON v4 (كلمات اللغتين موسومة بلغتها) واستوردها في الموقع أو العكس. الاستيراد يدمج كل كلمة في قسم لغتها دون تكرار أو خلط ودون حذف سياقاتك، ويقبل ملف تقدم كامل أو ملف كلمات فقط وملفات v3 القديمة كإنجليزية.")
                     .font(.caption).foregroundStyle(Theme.muted)
                 HStack(spacing: 12) {
                     SecondaryButton(title: "تصدير كلماتي", symbol: "square.and.arrow.up") {
@@ -338,6 +351,14 @@ struct WordDetailContent: View {
                 VStack(alignment: .leading, spacing: 4) {
                     EnglishText(text: word.word, font: .title2.bold(), color: Theme.primary)
                     HStack(spacing: 8) {
+                        Text(word.learningLanguage.titleNative)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Theme.primary)
+                            .padding(.horizontal, 8)
+                            .frame(minHeight: 24)
+                            .background(Theme.primarySurface)
+                            .clipShape(Capsule())
+                            .environment(\.layoutDirection, .leftToRight)
                         if !word.ipa.isEmpty {
                             Text(word.ipa).font(.subheadline).foregroundStyle(Theme.muted)
                                 .environment(\.layoutDirection, .leftToRight)
@@ -354,7 +375,7 @@ struct WordDetailContent: View {
                 }
                 Spacer()
                 IconButton(symbol: "speaker.wave.2.fill", label: "انطق الكلمة") {
-                    speech.speakSlowly(word.word)
+                    speech.speakSlowly(word.word, language: word.learningLanguage)
                 }
                 if !word.audioURL.isEmpty, let url = URL(string: word.audioURL) {
                     IconButton(symbol: "play.fill",
@@ -378,7 +399,8 @@ struct WordDetailContent: View {
                     HStack(alignment: .top, spacing: Theme.Space.row) {
                         IconButton(symbol: "speaker.wave.2.fill",
                                    label: "استمع إلى المثال") {
-                            speech.speakNaturally(word.exampleEN)
+                            speech.speakNaturally(word.exampleEN,
+                                                  language: word.learningLanguage)
                         }
                         EnglishText(text: word.exampleEN, font: .body)
                     }
@@ -503,13 +525,17 @@ struct WordLookupSheet: View {
                                 var edited = saved
                                 edited.status = .known
                                 store.updatePersonalWord(edited)
-                                self.saved = store.personalWord(forTerm: term)
+                                self.saved = store.personalWord(
+                                    forTerm: term,
+                                    language: LearningLanguage.from(context.language))
                             }
                             SecondaryButton(title: "أتعلّمها", symbol: "book") {
                                 var edited = saved
                                 edited.status = .learning
                                 store.updatePersonalWord(edited)
-                                self.saved = store.personalWord(forTerm: term)
+                                self.saved = store.personalWord(
+                                    forTerm: term,
+                                    language: LearningLanguage.from(context.language))
                             }
                         }
                         if saved.pendingMeaning {
@@ -541,10 +567,12 @@ struct WordLookupSheet: View {
     }
 
     private func load() async {
-        if let existing = store.personalWord(forTerm: term) {
+        let language = LearningLanguage.from(context.language)
+        if let existing = store.personalWord(forTerm: term, language: language) {
             alreadyExisted = true
             if !context.sentenceEN.isEmpty {
                 var addition = PersonalWord(word: existing.word)
+                addition.language = language.rawValue
                 addition.contexts = [context]
                 addition.level = context.level
                 saved = store.mergePersonalWord(addition)
@@ -565,7 +593,8 @@ struct WordLookupSheet: View {
     private func fetch() async {
         let outcome = await WordLookupService.lookup(
             term: term, context: context.sentenceEN.isEmpty ? nil : context,
-            level: store.currentLevel, serverURLString: aiServerURL)
+            level: store.currentLevel, serverURLString: aiServerURL,
+            language: LearningLanguage.from(context.language))
         saved = store.mergePersonalWord(outcome.word)
         message = outcome.messageAR
         isLoading = false
@@ -586,7 +615,9 @@ struct WordAskSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("الكلمة دي معناها إيه؟")
                         .font(.title3.bold()).foregroundStyle(Theme.primary)
-                    Text("اكتب الكلمة أو العبارة الإنجليزية كما رأيتها. سنجلب معناها العربي ونطقها ومثالًا ومرادفاتها وتصريفاتها عند توفرها، ونحفظها تلقائيًا في «كلماتي» مع سياق هذا الدرس.")
+                    Text(LearningLanguage.from(context.language) == .english
+                         ? "اكتب الكلمة أو العبارة الإنجليزية كما رأيتها. سنجلب معناها العربي ونطقها ومثالًا ومرادفاتها وتصريفاتها عند توفرها، ونحفظها تلقائيًا في «كلماتي» الإنجليزية مع سياق هذا الدرس."
+                         : "اكتب الكلمة أو العبارة الإسبانية كما رأيتها، باللكنات وñ. سنجلب معناها العربي ومثالًا عند توفرهما، ونحفظها تلقائيًا في «كلماتي» الإسبانية مع سياق هذا الدرس.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
                     if !context.sentenceEN.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
@@ -603,7 +634,8 @@ struct WordAskSheet: View {
                         .background(Theme.background)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous))
                     }
-                    TextField("word or phrase", text: $term)
+                    TextField(LearningLanguage.from(context.language) == .english
+                              ? "word or phrase" : "palabra o frase", text: $term)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .appField(english: true)
@@ -707,11 +739,11 @@ struct WordDetailView: View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(title: "تعديل الكلمة", symbol: "pencil")
-                editField("الكلمة بالإنجليزية", text: draftBinding(\.word), english: true)
+                editField("الكلمة \(draft?.learningLanguage.titleAR ?? "")", text: draftBinding(\.word), english: true)
                 editField("المعنى بالعربي", text: draftBinding(\.meaningAR))
                 editField("النطق IPA", text: draftBinding(\.ipa), english: true)
                 editField("نوع الكلمة", text: draftBinding(\.partOfSpeechAR))
-                editField("مثال بالإنجليزية", text: draftBinding(\.exampleEN), english: true)
+                editField("مثال \(draft?.learningLanguage.titleAR ?? "")", text: draftBinding(\.exampleEN), english: true)
                 editField("ترجمة المثال", text: draftBinding(\.exampleAR))
                 editField("ملاحظتك", text: draftBinding(\.note))
                 Text("حالة الحفظ").font(.caption.bold()).foregroundStyle(Theme.primary)
@@ -767,7 +799,7 @@ struct WordDetailView: View {
         let outcome = await WordLookupService.lookup(
             term: word.word, context: word.contexts.first,
             level: CEFRLevel(rawValue: word.level) ?? store.currentLevel,
-            serverURLString: aiServerURL)
+            serverURLString: aiServerURL, language: word.learningLanguage)
         var refreshed = outcome.word
         // لا نمسح تعديلات المتعلم وسياقاته وحالته عند التحديث
         refreshed.contexts = word.contexts
@@ -828,7 +860,7 @@ struct FlashcardsView: View {
                                         .environment(\.layoutDirection, .leftToRight)
                                 }
                                 Button {
-                                    speech.speakSlowly(current.word)
+                                    speech.speakSlowly(current.word, language: current.learningLanguage)
                                 } label: {
                                     Label("انطقها", systemImage: "speaker.wave.2.fill")
                                         .font(.caption.weight(.bold))
@@ -974,14 +1006,14 @@ struct WordQuizView: View {
                                 HStack(spacing: Theme.Space.row) {
                                     IconButton(symbol: "speaker.wave.2.fill",
                                                label: "انطق الكلمة") {
-                                        speech.speakSlowly(question.promptEN)
+                                        speech.speakSlowly(question.promptEN, language: store.selectedLanguage)
                                     }
                                     EnglishText(text: question.promptEN,
                                                 font: .title3.weight(.semibold))
                                 }
                             }
                             if question.isTyping {
-                                TextField("اكتب الكلمة بالإنجليزية", text: $typed)
+                                TextField("اكتب الكلمة \(store.selectedLanguage.titleAR)", text: $typed)
                                     .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()
                                     .appField(english: true)
@@ -1109,10 +1141,12 @@ struct WordQuizView: View {
     private func startQuiz() {
         let pool = usable.shuffled()
         let selected = Array(pool.prefix(10))
+        // مشتتات الاختبار من منهج اللغة النشطة وحدها
+        let curriculum = Content.units(for: store.selectedLanguage)
         let allMeanings = usable.map { $0.meaningAR }
-            + Content.units.flatMap { $0.vocabulary.map { $0.meaningAR } }
+            + curriculum.flatMap { $0.vocabulary.map { $0.meaningAR } }
         let allWords = usable.map { $0.word }
-            + Content.units.flatMap { $0.vocabulary.map { $0.word } }
+            + curriculum.flatMap { $0.vocabulary.map { $0.word } }
         questions = selected.enumerated().map { offset, word in
             switch offset % 3 {
             case 0:
@@ -1133,13 +1167,13 @@ struct WordQuizView: View {
                     options.append(candidate)
                 }
                 return QuizQuestion(wordID: word.id,
-                                    promptAR: "أي كلمة إنجليزية تعني: \(word.meaningAR)؟",
+                                    promptAR: "أي كلمة \(store.selectedLanguage.titleAR) تعني: \(word.meaningAR)؟",
                                     promptEN: "",
                                     options: options.shuffled(),
                                     answer: word.word, isTyping: false)
             default:
                 return QuizQuestion(wordID: word.id,
-                                    promptAR: "اكتب الكلمة الإنجليزية التي تعني: \(word.meaningAR)",
+                                    promptAR: "اكتب الكلمة \(store.selectedLanguage.titleAR) التي تعني: \(word.meaningAR)",
                                     promptEN: "",
                                     options: [], answer: word.word, isTyping: true)
             }

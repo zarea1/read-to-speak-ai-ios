@@ -70,7 +70,7 @@ struct LevelTestView: View {
                                 meaningsVisible: meaningsVisible)
                         }
                         SecondaryButton(title: "استمع للنموذج أولًا", symbol: "speaker.wave.2.fill") {
-                            speech.speakNaturally(test.passageEN)
+                            speech.speakNaturally(test.passageEN, language: .english)
                         }
                         RecordingPanel(recorder: recorder, targetText: test.passageEN,
                                        analyze: true) { analysis in

@@ -13,7 +13,7 @@ import AVFoundation
 //    الميكروفون يعمل أصلًا.
 
 @MainActor
-final class AudioSessionCoordinator: NSObject, ObservableObject {
+final class AudioSessionCoordinator: ObservableObject {
     static let shared = AudioSessionCoordinator()
     @Published var isRecordingActive = false
     @Published var noticeAR: String? = nil
@@ -90,34 +90,83 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
     @Published var isSpeaking = false
     @Published var isPaused = false
     @Published var currentText: String? = nil
-    /// لغة الصوت المفضلة en-US / en-GB — محفوظة على الجهاز.
+    /// لغة التعلم النشطة: تحدد لهجة النطق الافتراضية لكل الشاشات.
+    @Published var activeLanguage: LearningLanguage = .english
+    /// لهجة الصوت المفضلة للغة النشطة (en-US/en-GB أو es-ES/es-MX)،
+    /// محفوظة لكل لغة على حدة؛ المفتاح القديم rts.voiceLocale يبقى
+    /// مرآة للإنجليزية حتى لا تضيع لهجة النسخ السابقة.
     @Published var voiceLocale: String {
-        didSet { UserDefaults.standard.set(voiceLocale, forKey: "rts.voiceLocale") }
+        didSet {
+            UserDefaults.standard.set(
+                voiceLocale, forKey: "rts.voiceLocale.\(activeLanguage.rawValue)")
+            if activeLanguage == .english {
+                UserDefaults.standard.set(voiceLocale, forKey: "rts.voiceLocale")
+            }
+        }
     }
     private let synthesizer = AVSpeechSynthesizer()
 
     override init() {
-        voiceLocale = UserDefaults.standard.string(forKey: "rts.voiceLocale") ?? "en-US"
+        let savedLanguage = LearningLanguage.from(
+            UserDefaults.standard.string(forKey: "rts.selectedLanguage"))
+        activeLanguage = savedLanguage
+        voiceLocale = Self.storedVoiceLocale(for: savedLanguage)
         super.init()
         synthesizer.delegate = self
     }
 
-    private func bestVoice() -> AVSpeechSynthesisVoice? {
-        let chain = [voiceLocale, "en-US", "en-GB"]
-        for locale in chain {
-            if let voice = AVSpeechSynthesisVoice(language: locale) { return voice }
+    static func storedVoiceLocale(for language: LearningLanguage) -> String {
+        if let saved = UserDefaults.standard.string(
+            forKey: "rts.voiceLocale.\(language.rawValue)"),
+           language.voiceLocales.contains(saved) {
+            return saved
         }
-        return AVSpeechSynthesisVoice.speechVoices().first { $0.language.hasPrefix("en") }
+        if language == .english,
+           let legacy = UserDefaults.standard.string(forKey: "rts.voiceLocale"),
+           language.voiceLocales.contains(legacy) {
+            return legacy
+        }
+        return language.defaultVoiceLocale
+    }
+
+    /// تبديل لغة التعلم يبدّل لهجة النطق المحفوظة لها دون مساس بالأخرى.
+    func setLanguage(_ language: LearningLanguage) {
+        stop()
+        activeLanguage = language
+        voiceLocale = Self.storedVoiceLocale(for: language)
+    }
+
+    func setVoiceLocale(_ locale: String, for language: LearningLanguage) {
+        UserDefaults.standard.set(locale,
+                                  forKey: "rts.voiceLocale.\(language.rawValue)")
+        if language == .english {
+            UserDefaults.standard.set(locale, forKey: "rts.voiceLocale")
+        }
+        if language == activeLanguage { voiceLocale = locale }
+    }
+
+    private func bestVoice(for language: LearningLanguage) -> AVSpeechSynthesisVoice? {
+        let preferred = language == activeLanguage
+            ? voiceLocale : Self.storedVoiceLocale(for: language)
+        for locale in [preferred] + language.voiceLocales {
+            if let voice = AVSpeechSynthesisVoice(language: locale) {
+                return voice
+            }
+        }
+        return AVSpeechSynthesisVoice.speechVoices()
+            .first { $0.language.hasPrefix(language.rawValue) }
     }
 
     /// rate: 0.34 بطيء للظل، 0.5 طبيعي، 0.62 سريع (نطاق AVSpeechUtterance)
-    func speak(_ text: String, rate: Float = 0.5) {
+    /// يعمل بصوت الجهاز دون إنترنت قدر الإمكان.
+    func speak(_ text: String, rate: Float = 0.5,
+               language: LearningLanguage? = nil) {
         // لا نسرق جلسة الصوت أثناء التسجيل حتى لا يفسد التسجيل الجاري.
         guard !AudioSessionCoordinator.shared.isRecordingActive else { return }
         stop()
         AudioSessionCoordinator.shared.configureForPlayback()
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = bestVoice()
+        utterance.voice = bestVoice(for: language ?? activeLanguage)
         utterance.rate = rate
         utterance.pitchMultiplier = 1.0
         utterance.volume = 1.0
@@ -127,9 +176,21 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         synthesizer.speak(utterance)
     }
 
-    func speakSlowly(_ text: String) { speak(text, rate: 0.34) }
-    func speakNaturally(_ text: String) { speak(text, rate: 0.5) }
-    func speakFast(_ text: String) { speak(text, rate: 0.62) }
+    func speakSlowly(_ text: String, language: LearningLanguage? = nil) {
+        speak(text, rate: 0.34, language: language)
+    }
+    func speakNaturally(_ text: String, language: LearningLanguage? = nil) {
+        speak(text, rate: 0.5, language: language)
+    }
+    func speakFast(_ text: String, language: LearningLanguage? = nil) {
+        speak(text, rate: 0.62, language: language)
+    }
+    /// سرعات مشغل المشاهد النسبية: 0.75 / 1 / 1.25 من الطبيعي.
+    func speakAtSpeed(_ text: String, speed: Double,
+                      language: LearningLanguage? = nil) {
+        speak(text, rate: Float(min(0.65, max(0.3, 0.5 * speed))),
+              language: language)
+    }
 
     func pause() {
         if synthesizer.isSpeaking { synthesizer.pauseSpeaking(at: .word); isPaused = true }

@@ -50,6 +50,8 @@ struct RecordingPanel: View {
     @ObservedObject var recorder: RecorderService
     let targetText: String
     var analyze: Bool = true
+    /// لغة النص الهدف: تحدد لهجات التعرف وتحليل الكلمات.
+    var language: LearningLanguage = .english
     var onAnalysis: ((SpeechAnalysis) -> Void)? = nil
 
     @EnvironmentObject private var store: ProgressStore
@@ -108,7 +110,7 @@ struct RecordingPanel: View {
                 }
             }
             if let analysis {
-                AnalysisView(analysis: analysis)
+                AnalysisView(analysis: analysis, language: language)
             }
         }
         .onAppear {
@@ -202,8 +204,8 @@ struct RecordingPanel: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: Theme.Space.row) {
                 Text("لغة التعرف:").font(.caption.weight(.bold)).foregroundStyle(Theme.primary)
-                ForEach(["en-US", "en-GB"], id: \.self) { locale in
-                    ChoiceChip(title: locale == "en-US" ? "أمريكية en-US" : "بريطانية en-GB",
+                ForEach(language.voiceLocales, id: \.self) { locale in
+                    ChoiceChip(title: language.recognitionLocaleTitleAR(locale),
                                selected: store.recognitionLocale == locale) {
                         store.recognitionLocale = locale
                     }
@@ -262,7 +264,8 @@ struct RecordingPanel: View {
                 localeIdentifier: store.recognitionLocale,
                 onPartial: { text in partialText = text })
             let result = ReadingAnalyzer.analyze(target: targetText, outcome: outcome,
-                                                 duration: recorder.duration)
+                                                 duration: recorder.duration,
+                                                 language: language)
             analysis = result
             onAnalysis?(result)
         } catch {
@@ -277,6 +280,7 @@ struct RecordingPanel: View {
 
 struct AnalysisView: View {
     let analysis: SpeechAnalysis
+    var language: LearningLanguage = .english
     @EnvironmentObject private var speech: SpeechService
 
     var body: some View {
@@ -315,7 +319,7 @@ struct AnalysisView: View {
                                         font: .subheadline)
                             IconButton(symbol: "speaker.wave.2.fill",
                                        label: "انطق \(pair.target)") {
-                                speech.speakSlowly(pair.target)
+                                speech.speakSlowly(pair.target, language: language)
                             }
                         }
                     }
@@ -354,7 +358,8 @@ struct AnalysisView: View {
                                 sentenceEN: sentence,
                                 sentenceAR: SentenceMeanings.meaning(
                                     forSentence: sentence) ?? "",
-                                sourceTitle: "جملة تدريب بعد تحليل القراءة"),
+                                sourceTitle: "جملة تدريب بعد تحليل القراءة",
+                                language: language),
                             font: .subheadline)
                     }
                 }

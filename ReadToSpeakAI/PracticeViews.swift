@@ -19,10 +19,11 @@ struct PronunciationView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("درّب أذنك ولسانك: أزواج صغرى، نبر، كلام متصل، وتنغيم (\(PronunciationContent.drills.count) تمرينًا). استمع، كرّر، سجّل، وقارن.")
+                    Text("درّب أذنك ولسانك \(store.selectedLanguage.titleAR): أزواج صغرى، نبر، كلام متصل، وتنغيم (\(PronunciationContent.drills(for: store.selectedLanguage).count) تمرينًا). استمع، كرّر، سجّل، وقارن.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
                     kindPicker
-                    ForEach(PronunciationContent.drills.filter { $0.kind == selectedKind }) { drill in
+                    ForEach(PronunciationContent.drills(for: store.selectedLanguage)
+                        .filter { $0.kind == selectedKind }) { drill in
                         drillCard(drill)
                     }
                     if let analysisError {
@@ -75,17 +76,25 @@ struct PronunciationView: View {
                 }
                 SentenceBlock(
                     sentence: drill.promptEN,
-                    meaningAR: SentenceMeanings.drills[drill.id],
+                    meaningAR: drill.meaningAR.isEmpty
+                        ? SentenceMeanings.drills[drill.id] : drill.meaningAR,
                     context: WordContext.make(
                         sentenceEN: drill.promptEN,
-                        sentenceAR: SentenceMeanings.drills[drill.id] ?? "",
+                        sentenceAR: drill.meaningAR.isEmpty
+                            ? (SentenceMeanings.drills[drill.id] ?? "")
+                            : drill.meaningAR,
                         level: store.currentLevel,
-                        sourceTitle: "تمرين نطق: \(drill.titleAR)"),
+                        sourceTitle: "تمرين نطق: \(drill.titleAR)",
+                        language: drill.language),
                     font: .body.weight(.semibold))
                 Text(drill.tipAR).font(.subheadline).foregroundStyle(Theme.muted)
                 HStack(spacing: 8) {
-                    SecondaryButton(title: "بطيء", symbol: "tortoise.fill") { speech.speakSlowly(drill.promptEN) }
-                    SecondaryButton(title: "طبيعي", symbol: "speaker.wave.2.fill") { speech.speakNaturally(drill.promptEN) }
+                    SecondaryButton(title: "بطيء", symbol: "tortoise.fill") {
+                        speech.speakSlowly(drill.promptEN, language: drill.language)
+                    }
+                    SecondaryButton(title: "طبيعي", symbol: "speaker.wave.2.fill") {
+                        speech.speakNaturally(drill.promptEN, language: drill.language)
+                    }
                 }
                 if isThisRecording {
                     HStack(spacing: 8) {
@@ -152,7 +161,7 @@ struct PronunciationView: View {
                     }
                 }
                 if analyzedDrillID == drill.id, let analysis {
-                    AnalysisView(analysis: analysis)
+                    AnalysisView(analysis: analysis, language: drill.language)
                 }
             }
         }
@@ -190,7 +199,8 @@ struct PronunciationView: View {
                 localeIdentifier: store.recognitionLocale,
                 onPartial: { text in partialText = text })
             analysis = ReadingAnalyzer.analyze(target: drill.promptEN, outcome: outcome,
-                                               duration: recorder.duration)
+                                               duration: recorder.duration,
+                                               language: drill.language)
             store.recordDrill(drill)
         } catch {
             analysisError = (error as? LocalizedError)?.errorDescription
@@ -215,13 +225,15 @@ struct PronunciationView: View {
                         HStack(spacing: Theme.Space.row) {
                             IconButton(symbol: "speaker.wave.2.fill",
                                        label: "انطق \(item.word)") {
-                                speech.speakSlowly(item.word)
+                                speech.speakSlowly(
+                                    item.word, language: store.selectedLanguage)
                             }
                             WordChipButton(word: item.word,
                                            context: WordContext.make(
                                             sentenceEN: "",
                                             level: store.currentLevel,
-                                            sourceTitle: "خطأ متكرر في القراءة"))
+                                            sourceTitle: "خطأ متكرر في القراءة",
+                                            language: store.selectedLanguage))
                             Spacer()
                             Text("\(item.count) مرة").font(.caption).foregroundStyle(Theme.danger)
                         }
@@ -346,6 +358,10 @@ struct ConversationView: View {
                 speech.stop()
                 if recorder.isRecording { recorder.stopRecording() }
             }
+            .onChange(of: store.selectedLanguage) { _, _ in
+                messages = []
+                draft = ""
+            }
             .sheet(item: $askRequest) { item in
                 WordAskSheet(context: item.context)
             }
@@ -376,21 +392,22 @@ struct ConversationView: View {
     private var starterCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                SectionHeader(title: "ابدأ المحادثة بالإنجليزية", symbol: "bubble.left.and.bubble.right.fill")
+                SectionHeader(title: "ابدأ المحادثة \(store.selectedLanguage.titleAR)", symbol: "bubble.left.and.bubble.right.fill")
                 PhotoView(name: "ConversationPhoto",
-                          accessibilityLabel: "زميلان يتحاوران بالإنجليزية حول طاولة في المكتب")
+                          accessibilityLabel: "زميلان يتحاوران حول طاولة في المكتب")
                 Text("اكتب أو سجّل صوتك. ستحصل على رد وسؤال متابعة، وتصحيح عند وجود خطأ شائع. جرّب أحد هذه البدايات:")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 ForEach(starters, id: \.self) { starter in
                     VStack(alignment: .leading, spacing: 4) {
                         SentenceBlock(
                             sentence: starter,
-                            meaningAR: SentenceMeanings.starters[starter],
+                            meaningAR: starterMeaning(starter),
                             context: WordContext.make(
                                 sentenceEN: starter,
-                                sentenceAR: SentenceMeanings.starters[starter] ?? "",
+                                sentenceAR: starterMeaning(starter) ?? "",
                                 level: store.currentLevel,
-                                sourceTitle: "بداية محادثة"),
+                                sourceTitle: "بداية محادثة",
+                                language: store.selectedLanguage),
                             font: .subheadline.weight(.semibold), color: Theme.primary)
                         Button { draft = starter } label: {
                             Label("استخدم هذه البداية", systemImage: "text.cursor")
@@ -410,9 +427,39 @@ struct ConversationView: View {
         }
     }
 
+    private func starterMeaning(_ starter: String) -> String? {
+        SentenceMeanings.starters[starter] ?? spanishStarterMeanings[starter]
+    }
+
+    private var spanishStarterMeanings: [String: String] {
+        [
+            "Hola, me llamo Ahmed. Vivo en Egipto.": "مرحبًا، اسمي أحمد. أسكن في مصر.",
+            "Quiero hablar español cada día.": "أريد التحدث بالإسبانية كل يوم.",
+            "La semana pasada viajé con mi familia y lo pasamos muy bien.": "في الأسبوع الماضي سافرت مع أسرتي وقضينا وقتًا طيبًا جدًا.",
+            "Estoy aprendiendo español porque quiero un trabajo mejor.": "أتعلّم الإسبانية لأنني أريد وظيفة أفضل.",
+            "En mi opinión, el trabajo remoto tiene más ventajas que desventajas.": "في رأيي، مزايا العمل عن بُعد أكثر من عيوبه.",
+            "Me gustaría hablar de cómo la tecnología cambia la educación.": "أود أن أتحدث عن كيف تغيّر التقنية التعليم.",
+            "Diría que los datos solos no resuelven cuestiones de valor.": "أرى أن البيانات وحدها لا تحسم أسئلة القيم.",
+            "Examinemos cómo la lengua moldea nuestra percepción de la realidad.": "دعنا نفحص كيف تشكّل اللغة إدراكنا للواقع.",
+        ]
+    }
+
     private var starters: [String] {
+        if store.selectedLanguage == .spanish {
+            switch store.currentLevel {
+            case .a1, .a2: return ["Hola, me llamo Ahmed. Vivo en Egipto.",
+                                   "Quiero hablar español cada día."]
+            case .b1: return ["La semana pasada viajé con mi familia y lo pasamos muy bien.",
+                              "Estoy aprendiendo español porque quiero un trabajo mejor."]
+            case .b2: return ["En mi opinión, el trabajo remoto tiene más ventajas que desventajas.",
+                              "Me gustaría hablar de cómo la tecnología cambia la educación."]
+            case .c1, .c2: return ["Diría que los datos solos no resuelven cuestiones de valor.",
+                                   "Examinemos cómo la lengua moldea nuestra percepción de la realidad."]
+            default: return ["Hola, me llamo Ahmed. Vivo en Egipto."]
+            }
+        }
         switch store.currentLevel {
-        case .a2: return ["Hello, my name is Ahmed. I live in Egypt.",
+        case .a1, .a2: return ["Hello, my name is Ahmed. I live in Egypt.",
                           "I want to speak English every day."]
         case .b1, .b1Plus: return ["Last week I travelled with my family and we had a great time.",
                                    "I am learning English because I want a better job."]
@@ -445,7 +492,7 @@ struct ConversationView: View {
                         Spacer(minLength: 0)
                         IconButton(symbol: "speaker.wave.2.fill",
                                    label: "استمع إلى الرد") {
-                            speech.speakNaturally(message.text)
+                            speech.speakNaturally(message.text, language: store.selectedLanguage)
                         }
                     }
                     Button {
@@ -453,7 +500,8 @@ struct ConversationView: View {
                             term: "",
                             context: WordContext.make(
                                 sentenceEN: message.text, level: store.currentLevel,
-                                sourceTitle: "محادثة"))
+                                sourceTitle: "محادثة",
+                                language: store.selectedLanguage))
                     } label: {
                         Label("أضف كلمة لا أعرفها", systemImage: "plus.circle")
                             .font(.caption.weight(.bold))
@@ -499,7 +547,9 @@ struct ConversationView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(recorder.isRecording ? "إيقاف وتحويل إلى نص" : "تسجيل صوتي")
 
-            TextField(isTranscribing ? "جارٍ تحويل صوتك إلى نص…" : "اكتب بالإنجليزية…",
+            TextField(isTranscribing ? "جارٍ تحويل صوتك إلى نص…"
+                      : (store.selectedLanguage == .english
+                         ? "اكتب بالإنجليزية…" : "اكتب بالإسبانية…"),
                       text: $draft, axis: .vertical)
                 .lineLimit(1...4)
                 .appField(english: true)
@@ -576,7 +626,9 @@ struct ConversationView: View {
         messages.append(ChatMessage(role: .user, text: text))
         isSending = true
         let service = ConversationFactory.service(serverURLString: aiServerURL)
-        let reply = await service.reply(history: messages, level: store.currentLevel)
+        let reply = await service.reply(history: messages,
+                                        level: store.currentLevel,
+                                        language: store.selectedLanguage)
         messages.append(ChatMessage(role: .assistant, text: reply.reply,
                                     correction: reply.correction,
                                     isLocalFallback: reply.isLocalFallback))

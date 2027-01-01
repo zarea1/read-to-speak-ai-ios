@@ -49,7 +49,7 @@ enum CurriculumCatalog {
     static let reviewPlanAR = "مراجعة متباعدة: أعد قراءة النص وكلماته بعد يوم، ثم ٣ أيام، ثم أسبوع، ثم أسبوعين، ثم شهر. الكلمة التي تخطئ فيها تعود لليوم التالي تلقائيًا في قائمة المراجعة."
 
     static func syllabus(for unit: LearningUnit) -> UnitSyllabus {
-        let level = levels[unit.level]!
+        let level = levels[unit.level] ?? levels[.a2]!
         let slot = min(max(unit.order - 1, 0), 11)
         let listeningTasks = [
             "استمع مرة دون قراءة واكتب الفكرة الرئيسة، ثم استمع ثانية والتقط ثلاث تفاصيل.",
@@ -73,7 +73,7 @@ enum CurriculumCatalog {
             masteryAR: level.masteryAR)
     }
 
-    static func levelSyllabus(_ level: CEFRLevel) -> LevelSyllabus { levels[level]! }
+    static func levelSyllabus(_ level: CEFRLevel) -> LevelSyllabus { levels[level] ?? levels[.a2]! }
 
     static let levels: [CEFRLevel: LevelSyllabus] = [
         .a2: LevelSyllabus(

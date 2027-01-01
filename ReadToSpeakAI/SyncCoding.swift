@@ -118,6 +118,65 @@ extension AssessmentResult {
     }
 }
 
+extension LanguageProgress {
+    /// فك متسامح لتقدم لغة واحدة داخل languages في v4.
+    init(json: JSONValue, language: LearningLanguage) {
+        self.init()
+        currentLevel = language.defaultLevel.rawValue
+        recognitionLocale = language.defaultVoiceLocale
+        voiceLocale = language.defaultVoiceLocale
+        totalUnits = Content.units(for: language).count
+        guard let o = json.object else { return }
+        currentLevel = o.pick(["currentLevel", "current_level", "level"])?.string
+            ?? currentLevel
+        if let unitsObj = o.pick(["units", "unitProgress", "unit_progress"])?.object {
+            units = unitsObj.mapValues { UnitProgress(json: $0) }
+        }
+        knownWords = o.pick(["knownWords", "known_words", "masteredWords"])?.strings ?? []
+        wordErrors = o.pick(["wordErrors", "word_errors", "errors"])?.intMap ?? [:]
+        drillAttempts = o.pick(["drillAttempts", "drill_attempts"])?.intMap ?? [:]
+        streakDays = o.pick(["streakDays", "streak_days", "studyDays"])?.strings ?? []
+        vocabMastery = o.pick(["vocabMastery", "vocab_mastery"])?.intMap ?? [:]
+        reviewDue = o.pick(["reviewDue", "review_due"])?.stringMap ?? [:]
+        writingAnswers = o.pick(["writingAnswers", "writing_answers"])?.stringMap ?? [:]
+        if let speak = o.pick(["speakAnswers", "speak_answers"])?.object {
+            speakAnswers = speak.mapValues { $0.stringMap }
+        }
+        if let tests = o.pick(["assessments", "levelTests", "level_tests"])?.object {
+            assessments = tests.mapValues { AssessmentResult(json: $0) }
+        }
+        recognitionLocale = o.pick(["recognitionLocale", "recognition_locale"])?.string
+            ?? recognitionLocale
+        voiceLocale = o.pick(["voiceLocale", "voice_locale"])?.string ?? voiceLocale
+        totalUnits = o.pick(["totalUnits", "total_units"])?.int ?? totalUnits
+        personalWords = PersonalWord.list(
+            from: o.pick(["personalWords", "personal_words", "myWords",
+                          "my_words", "wordBank", "word_bank", "words"]))
+            .map { word in
+                var tagged = word
+                // قسم اللغة هو المرجع: كلماته موسومة به دائمًا حتى لو
+                // غاب حقل language داخل الكلمة نفسها
+                tagged.language = language.rawValue
+                tagged.contexts = tagged.contexts.map { context in
+                    var context = context
+                    context.language = language.rawValue
+                    return context
+                }
+                return tagged
+            }
+    }
+
+    /// لغة فارغة بقيم افتراضية سليمة (إسبانية جديدة: A1 وes-ES).
+    static func empty(for language: LearningLanguage) -> LanguageProgress {
+        var value = LanguageProgress()
+        value.currentLevel = language.defaultLevel.rawValue
+        value.recognitionLocale = language.defaultVoiceLocale
+        value.voiceLocale = language.defaultVoiceLocale
+        value.totalUnits = Content.units(for: language).count
+        return value
+    }
+}
+
 extension ProgressExport {
     /// فك متسامح: يقبل التغليف داخل progress/data، ومفاتيح بديلة،
     /// وحقولًا ناقصة أو زائدة. يرمي فقط إن لم يكن JSON أصلًا.
@@ -162,6 +221,79 @@ extension ProgressExport {
         personalWords = PersonalWord.list(
             from: obj.pick(["personalWords", "personal_words", "myWords",
                             "my_words", "wordBank", "word_bank", "words"]))
+        // v4: لغة مختارة وتقدم منفصل لكل لغة. غيابهما (v1–v3 والموقع)
+        // يعني أن كل البيانات العلوية إنجليزية والإسبانية فارغة A1.
+        selectedLanguage = LearningLanguage.from(
+            obj.pick(["selectedLanguage", "selected_language",
+                      "learningLanguage", "language"])?.string).rawValue
+        if let languagesObj = obj.pick(["languages", "byLanguage",
+                                        "by_language"])?.object {
+            for language in LearningLanguage.allCases {
+                if let section = languagesObj[language.rawValue] {
+                    languages[language.rawValue] =
+                        LanguageProgress(json: section, language: language)
+                }
+            }
+        }
+        if languages[LearningLanguage.english.rawValue] == nil {
+            var english = LanguageProgress.empty(for: .english)
+            english.currentLevel = currentLevel
+            english.units = units
+            english.knownWords = knownWords
+            english.wordErrors = wordErrors
+            english.drillAttempts = drillAttempts
+            english.streakDays = streakDays
+            english.vocabMastery = vocabMastery
+            english.reviewDue = reviewDue
+            english.writingAnswers = writingAnswers
+            english.speakAnswers = speakAnswers
+            english.assessments = assessments
+            english.recognitionLocale = recognitionLocale
+            english.voiceLocale = voiceLocale
+            english.totalUnits = totalUnits == 0
+                ? Content.units.count : totalUnits
+            english.personalWords = personalWords.filter {
+                $0.learningLanguage == .english
+            }
+            languages[LearningLanguage.english.rawValue] = english
+        }
+        if languages[LearningLanguage.spanish.rawValue] == nil {
+            var spanish = LanguageProgress.empty(for: .spanish)
+            spanish.personalWords = personalWords.filter {
+                $0.learningLanguage == .spanish
+            }
+            languages[LearningLanguage.spanish.rawValue] = spanish
+        }
+        // كلمات أقسام اللغات تنضم للقائمة العلوية موسومة، بلا تكرار
+        var seenWordIDs = Set(personalWords.map { $0.id })
+        for language in LearningLanguage.allCases {
+            for word in languages[language.rawValue]?.personalWords ?? []
+            where !seenWordIDs.contains(word.id) {
+                personalWords.append(word)
+                seenWordIDs.insert(word.id)
+            }
+        }
+        // الحقول العلوية مرآة إنجليزية دائمًا للتوافق الرجعي
+        if let english = languages[LearningLanguage.english.rawValue] {
+            currentLevel = english.currentLevel
+            units = english.units
+            knownWords = english.knownWords
+            wordErrors = english.wordErrors
+            drillAttempts = english.drillAttempts
+            streakDays = english.streakDays
+            vocabMastery = english.vocabMastery
+            reviewDue = english.reviewDue
+            writingAnswers = english.writingAnswers
+            speakAnswers = english.speakAnswers
+            assessments = english.assessments
+            recognitionLocale = english.recognitionLocale
+            voiceLocale = english.voiceLocale
+            totalUnits = english.totalUnits
+        }
+        totalUnitsByLanguage = [
+            LearningLanguage.english.rawValue: Content.units.count,
+            LearningLanguage.spanish.rawValue: Content.spanishUnits.count,
+        ]
     }
 }
 
@@ -177,6 +309,8 @@ extension WordContext {
         unitTitle = o.pick(["unitTitle", "unit_title", "lesson", "source"])?.string ?? ""
         level = o.pick(["level"])?.string ?? ""
         date = o.pick(["date", "addedAt", "added_at"])?.date ?? Date()
+        language = LearningLanguage.from(
+            o.pick(["language", "lang"])?.string).rawValue
     }
 }
 
@@ -192,7 +326,9 @@ extension PersonalWord {
             return
         }
         guard let o = json.object else { return }
-        word = o.pick(["word", "term", "text", "english"])?.string ?? fallbackWord
+        word = o.pick(["word", "term", "text", "english", "spanish"])?.string ?? fallbackWord
+        language = LearningLanguage.from(
+            o.pick(["language", "lang", "locale"])?.string).rawValue
         meaningAR = o.pick(["meaningAR", "meaning_ar", "arabic", "meaning",
                             "translationAR", "translation"])?.string ?? ""
         ipa = o.pick(["ipa", "phonetic", "pronunciation"])?.string ?? ""
@@ -252,6 +388,12 @@ extension PersonalWord {
             pendingMeaning = pending
         } else {
             pendingMeaning = meaningAR.isEmpty
+        }
+        // سياق بلا وسم يرث لغة كلمته (والقديم كله إنجليزي)
+        contexts = contexts.map { context in
+            var tagged = context
+            if tagged.language.isEmpty { tagged.language = language }
+            return tagged
         }
     }
 

@@ -186,9 +186,14 @@ check(f"conversation question meanings present ({total_questions})",
 
 drill_ids = re.findall(r'PronunciationDrill\(id: "([^"]+)"', content)
 drill_meanings = swift_dict_strings(meanings, "drills")
-check(f"every drill has meaning ({len(drill_ids)} drills)",
-      set(drill_ids) == set(drill_meanings)
+en_drill_ids = [d for d in drill_ids if not d.startswith("es-")]
+es_drill_ids = [d for d in drill_ids if d.startswith("es-")]
+check(f"every English drill has meaning ({len(en_drill_ids)} drills)",
+      set(en_drill_ids) == set(drill_meanings)
       and all(v.strip() for v in drill_meanings.values()))
+check(f"every Spanish drill has inline meaning ({len(es_drill_ids)} drills)",
+      len(es_drill_ids) == 13
+      and content.count("meaningAR:") >= len(es_drill_ids))
 
 passages = re.findall(r'passageEN: "((?:[^"\\]|\\.)*)"', curriculum)
 passage_meanings = swift_dict_lists(meanings, "testPassages")
@@ -202,7 +207,7 @@ check(f"every test passage sentence has meaning ({passage_total} sentences)",
 starters = swift_dict_strings(meanings, "starters")
 check(f"conversation starters have meanings ({len(starters)})", len(starters) == 8)
 
-grand_total = total_sentences + total_questions + len(drill_ids) \
+grand_total = total_sentences + total_questions + len(en_drill_ids) \
     + passage_total + len(starters)
 print(f"Translated practice sentences/questions total: {grand_total}")
 check("grand total >= 683", grand_total >= 683)

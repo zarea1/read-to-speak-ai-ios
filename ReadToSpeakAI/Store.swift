@@ -2,10 +2,27 @@ import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// مخزن التقدم بفصل كامل بين لغتي التعلم (v1.4.0):
+/// الحقول المنشورة تمثل اللغة النشطة فقط، وحالة اللغة الأخرى محفوظة
+/// منفصلة في `inactiveStates`. التبديل يحفظ النشطة ويحمّل الأخرى دون
+/// أي خلط في التقدم أو الكلمات أو المستوى أو اللهجة. مفتاح الحفظ
+/// نفسه منذ v1.0 حتى لا يضيع تقدم الإنجليزية، والصيغة الآن v4 مع
+/// قراءة v1–v3 كإنجليزية.
 @MainActor
 final class ProgressStore: ObservableObject {
+    @Published var selectedLanguage: LearningLanguage {
+        didSet {
+            defaults.set(selectedLanguage.rawValue, forKey: Keys.selectedLanguage)
+            save()
+        }
+    }
     @Published var currentLevel: CEFRLevel {
-        didSet { defaults.set(currentLevel.rawValue, forKey: Keys.level); save() }
+        didSet {
+            if selectedLanguage == .english {
+                defaults.set(currentLevel.rawValue, forKey: Keys.level)
+            }
+            save()
+        }
     }
     @Published var units: [String: UnitProgress] = [:] { didSet { save() } }
     @Published var knownWords: Set<String> = [] { didSet { save() } }
@@ -18,8 +35,14 @@ final class ProgressStore: ObservableObject {
     @Published var speakAnswers: [String: [String: String]] = [:] { didSet { save() } }
     @Published var assessments: [String: AssessmentResult] = [:] { didSet { save() } }
     @Published var recognitionLocale: String {
-        didSet { defaults.set(recognitionLocale, forKey: Keys.recognitionLocale); save() }
+        didSet {
+            if selectedLanguage == .english {
+                defaults.set(recognitionLocale, forKey: Keys.recognitionLocale)
+            }
+            save()
+        }
     }
+    /// كلمات اللغة النشطة فقط — كلمات اللغة الأخرى في حالتها المنفصلة.
     @Published var personalWords: [PersonalWord] = [] { didSet { save() } }
     @Published var importMessage: String? = nil
 
@@ -28,30 +51,115 @@ final class ProgressStore: ObservableObject {
         static let level = "rts.currentLevel"
         static let progress = "rts.progressExport.v1"   // نفس مفتاح v1.0 حتى لا يضيع التقدم
         static let recognitionLocale = "rts.recognitionLocale"
+        static let selectedLanguage = "rts.selectedLanguage"
     }
+    private var inactiveStates: [LearningLanguage: LanguageProgress] = [:]
     private var loading = true
     private var merging = false
+    private var switching = false
 
     init() {
-        let savedLevel = UserDefaults.standard.string(forKey: Keys.level)
-        currentLevel = CEFRLevel(rawValue: savedLevel ?? "") ?? .a2
-        recognitionLocale = UserDefaults.standard.string(forKey: Keys.recognitionLocale) ?? "en-US"
-        // قراءة متسامحة: تقدم v1.0 القديم يُقرأ كما هو دون فقدان
-        if let data = defaults.data(forKey: Keys.progress),
-           let decoded = try? ProgressExport(flexibleData: data) {
-            units = decoded.units
-            knownWords = Set(decoded.knownWords)
-            wordErrors = decoded.wordErrors
-            drillAttempts = decoded.drillAttempts
-            streakDays = Set(decoded.streakDays)
-            vocabMastery = decoded.vocabMastery
-            reviewDue = decoded.reviewDue
-            writingAnswers = decoded.writingAnswers
-            speakAnswers = decoded.speakAnswers
-            assessments = decoded.assessments
-            personalWords = decoded.personalWords
+        let decoded: ProgressExport? = UserDefaults.standard
+            .data(forKey: Keys.progress)
+            .flatMap { try? ProgressExport(flexibleData: $0) }
+        let initialLanguage = decoded.map {
+            LearningLanguage.from($0.selectedLanguage)
+        } ?? LearningLanguage.from(
+            UserDefaults.standard.string(forKey: Keys.selectedLanguage))
+        selectedLanguage = initialLanguage
+        currentLevel = initialLanguage.defaultLevel
+        recognitionLocale = initialLanguage.defaultVoiceLocale
+
+        var states: [LearningLanguage: LanguageProgress] = [:]
+        for language in LearningLanguage.allCases {
+            states[language] = decoded?.languages[language.rawValue]
+                ?? .empty(for: language)
         }
+        if decoded == nil {
+            // أول تشغيل/بيانات أقدم من ملف التقدم: مفاتيح v1.0 المفردة
+            var english = states[.english] ?? .empty(for: .english)
+            if let savedLevel = UserDefaults.standard.string(forKey: Keys.level),
+               let level = CEFRLevel(rawValue: savedLevel),
+               CEFRLevel.englishLevels.contains(level) {
+                english.currentLevel = level.rawValue
+            }
+            english.recognitionLocale = UserDefaults.standard
+                .string(forKey: Keys.recognitionLocale) ?? "en-US"
+            states[.english] = english
+        }
+        inactiveStates = states.filter { $0.key != initialLanguage }
+        loadState(states[initialLanguage] ?? .empty(for: initialLanguage),
+                  language: initialLanguage)
         loading = false
+    }
+
+    // MARK: تبديل اللغة وفصل الحالة
+
+    /// تبديل لغة التعلم: حفظ حالة الحالية كاملة وتحميل حالة الأخرى.
+    /// لا يتغير أي تقدم أو كلمة أو مستوى أو لهجة في أيٍّ منهما.
+    func switchLanguage(to language: LearningLanguage) {
+        guard language != selectedLanguage else { return }
+        switching = true
+        inactiveStates[selectedLanguage] = snapshotActive()
+        let next = inactiveStates.removeValue(forKey: language)
+            ?? .empty(for: language)
+        selectedLanguage = language
+        loadState(next, language: language)
+        switching = false
+        save()
+    }
+
+    private func loadState(_ state: LanguageProgress,
+                           language: LearningLanguage) {
+        let wasLoading = loading
+        loading = true
+        let level = CEFRLevel(rawValue: state.currentLevel)
+            ?? language.defaultLevel
+        currentLevel = language.levels.contains(level)
+            ? level : language.defaultLevel
+        units = state.units
+        knownWords = Set(state.knownWords)
+        wordErrors = state.wordErrors
+        drillAttempts = state.drillAttempts
+        streakDays = Set(state.streakDays)
+        vocabMastery = state.vocabMastery
+        reviewDue = state.reviewDue
+        writingAnswers = state.writingAnswers
+        speakAnswers = state.speakAnswers
+        assessments = state.assessments
+        recognitionLocale = language.voiceLocales.contains(state.recognitionLocale)
+            ? state.recognitionLocale : language.defaultVoiceLocale
+        personalWords = state.personalWords.map { word in
+            var tagged = word
+            tagged.language = language.rawValue
+            return tagged
+        }
+        loading = wasLoading
+    }
+
+    private func snapshotActive() -> LanguageProgress {
+        var state = LanguageProgress()
+        state.currentLevel = currentLevel.rawValue
+        state.units = units
+        state.knownWords = Array(knownWords).sorted()
+        state.wordErrors = wordErrors
+        state.drillAttempts = drillAttempts
+        state.streakDays = Array(streakDays).sorted()
+        state.vocabMastery = vocabMastery
+        state.reviewDue = reviewDue
+        state.writingAnswers = writingAnswers
+        state.speakAnswers = speakAnswers
+        state.assessments = assessments
+        state.recognitionLocale = recognitionLocale
+        state.voiceLocale = SpeechService.storedVoiceLocale(for: selectedLanguage)
+        state.totalUnits = Content.units(for: selectedLanguage).count
+        state.personalWords = personalWords
+        return state
+    }
+
+    private func state(for language: LearningLanguage) -> LanguageProgress {
+        if language == selectedLanguage { return snapshotActive() }
+        return inactiveStates[language] ?? .empty(for: language)
     }
 
     private static var encoder: JSONEncoder {
@@ -62,26 +170,43 @@ final class ProgressStore: ObservableObject {
     }
 
     private func save() {
-        guard !loading, !merging else { return }
+        guard !loading, !merging, !switching else { return }
         if let data = try? Self.encoder.encode(exportValue()) {
             defaults.set(data, forKey: Keys.progress)
         }
     }
 
+    /// تصدير v4: قسم منفصل لكل لغة + مرآة علوية إنجليزية للتوافق
+    /// الرجعي + كل الكلمات موسومة بلغتها.
     func exportValue() -> ProgressExport {
+        var languages: [String: LanguageProgress] = [:]
+        for language in LearningLanguage.allCases {
+            languages[language.rawValue] = state(for: language)
+        }
+        let english = languages[LearningLanguage.english.rawValue]
+            ?? .empty(for: .english)
         var value = ProgressExport(
-            currentLevel: currentLevel.rawValue, units: units,
-            knownWords: Array(knownWords).sorted(), wordErrors: wordErrors,
-            drillAttempts: drillAttempts, streakDays: Array(streakDays).sorted())
-        value.vocabMastery = vocabMastery
-        value.reviewDue = reviewDue
-        value.writingAnswers = writingAnswers
-        value.speakAnswers = speakAnswers
-        value.assessments = assessments
-        value.recognitionLocale = recognitionLocale
-        value.voiceLocale = UserDefaults.standard.string(forKey: "rts.voiceLocale") ?? "en-US"
+            currentLevel: english.currentLevel, units: english.units,
+            knownWords: english.knownWords, wordErrors: english.wordErrors,
+            drillAttempts: english.drillAttempts,
+            streakDays: english.streakDays)
+        value.vocabMastery = english.vocabMastery
+        value.reviewDue = english.reviewDue
+        value.writingAnswers = english.writingAnswers
+        value.speakAnswers = english.speakAnswers
+        value.assessments = english.assessments
+        value.recognitionLocale = english.recognitionLocale
+        value.voiceLocale = english.voiceLocale
         value.totalUnits = Content.units.count
-        value.personalWords = personalWords
+        value.personalWords = LearningLanguage.allCases.flatMap {
+            languages[$0.rawValue]?.personalWords ?? []
+        }
+        value.selectedLanguage = selectedLanguage.rawValue
+        value.languages = languages
+        value.totalUnitsByLanguage = [
+            LearningLanguage.english.rawValue: Content.units.count,
+            LearningLanguage.spanish.rawValue: Content.spanishUnits.count,
+        ]
         return value
     }
 
@@ -89,8 +214,9 @@ final class ProgressStore: ObservableObject {
         (try? Self.encoder.encode(exportValue())) ?? Data()
     }
 
-    /// استيراد مزامنة يدوية من الموقع أو نسخة سابقة (v1 أو v2):
-    /// دمج لا يمسح الأفضل، ولا يخفّض المستوى، ويقبل صيغ الموقع المختلفة.
+    /// استيراد مزامنة يدوية v4 أو v1–v3 أو صيغ موقع: دمج كل لغة في
+    /// قسمها فقط، لا يمسح الأفضل، ولا يخفّض مستوى أي لغة. البيانات
+    /// القديمة دون وسم لغة تُدمج في الإنجليزية وحدها.
     func importData(_ data: Data) {
         let incoming: ProgressExport
         do {
@@ -102,68 +228,131 @@ final class ProgressStore: ObservableObject {
         let looksLikeOurs = incoming.app == "ReadToSpeakAI"
             || !incoming.units.isEmpty || !incoming.knownWords.isEmpty
             || !incoming.personalWords.isEmpty
+            || incoming.languages.values.contains {
+                !$0.units.isEmpty || !$0.personalWords.isEmpty
+            }
         guard looksLikeOurs else {
             importMessage = "هذا الملف لا يبدو ملف تقدم Read to Speak AI (لا وحدات ولا كلمات فيه). لم يتغيّر تقدمك."
             return
         }
         merging = true
-        for (id, progress) in incoming.units {
-            var merged = units[id] ?? UnitProgress()
-            merged.completedSteps = Array(Set(merged.completedSteps + progress.completedSteps)).sorted()
-            merged.bestAccuracy = max(merged.bestAccuracy, progress.bestAccuracy)
-            merged.bestFluency = max(merged.bestFluency, progress.bestFluency)
-            // آخر نتيجة من الأحدث زمنيًا لا من الملف الوارد دائمًا
-            if let incomingDate = progress.lastStudied,
-               merged.lastStudied == nil || incomingDate > (merged.lastStudied ?? .distantPast) {
-                merged.lastAccuracy = progress.lastAccuracy
-            }
-            merged.attempts = max(merged.attempts, progress.attempts)
-            merged.lastStudied = [merged.lastStudied, progress.lastStudied].compactMap { $0 }.max()
-            units[id] = merged
-        }
-        knownWords.formUnion(incoming.knownWords)
-        for (word, count) in incoming.wordErrors {
-            wordErrors[word] = max(wordErrors[word] ?? 0, count)
-        }
-        for (id, count) in incoming.drillAttempts {
-            drillAttempts[id] = max(drillAttempts[id] ?? 0, count)
-        }
-        streakDays.formUnion(incoming.streakDays)
-        for (word, count) in incoming.vocabMastery {
-            vocabMastery[word] = max(vocabMastery[word] ?? 0, count)
-        }
-        for (word, due) in incoming.reviewDue where reviewDue[word] == nil {
-            reviewDue[word] = due
-        }
-        for (id, text) in incoming.writingAnswers where (writingAnswers[id] ?? "").isEmpty {
-            writingAnswers[id] = text
-        }
-        for (id, answers) in incoming.speakAnswers {
-            var merged = speakAnswers[id] ?? [:]
-            for (question, answer) in answers where (merged[question] ?? "").isEmpty {
-                merged[question] = answer
-            }
-            speakAnswers[id] = merged
-        }
-        for (level, result) in incoming.assessments {
-            if let existing = assessments[level] {
-                if result.date > existing.date { assessments[level] = result }
+        for language in LearningLanguage.allCases {
+            let current = state(for: language)
+            let other = incoming.languages[language.rawValue]
+                ?? .empty(for: language)
+            let merged = Self.mergedLanguage(current: current, incoming: other,
+                                             language: language)
+            if language == selectedLanguage {
+                loadState(merged, language: language)
             } else {
-                assessments[level] = result
+                inactiveStates[language] = merged
             }
-        }
-        // قاعدة الكلمات: دمج بلا تكرار، السياقات تتحد ولا تُحذف كلمة
-        for word in incoming.personalWords {
-            mergePersonalWord(word)
-        }
-        // لا نخفّض مستوى المتعلم بسبب ملف أقدم من الموقع
-        if let level = CEFRLevel(rawValue: incoming.currentLevel),
-           level.index > currentLevel.index {
-            currentLevel = level
+            // لهجة نطق اللغة من الملف إن كانت صالحة لها
+            if language.voiceLocales.contains(other.voiceLocale) {
+                defaults.set(other.voiceLocale,
+                             forKey: "rts.voiceLocale.\(language.rawValue)")
+                if language == .english {
+                    defaults.set(other.voiceLocale, forKey: "rts.voiceLocale")
+                }
+            }
         }
         merging = false
         save()
-        importMessage = "تم استيراد التقدم ودمجه بنجاح (صيغة v\(incoming.version)) دون حذف نتيجتك الأفضل أو تخفيض مستواك. قاعدة كلماتك الآن \(personalWords.count) كلمة."
+        let englishWords = state(for: .english).personalWords.count
+        let spanishWords = state(for: .spanish).personalWords.count
+        importMessage = "تم استيراد التقدم ودمجه بنجاح (صيغة v\(incoming.version)) دون حذف نتيجتك الأفضل أو تخفيض مستواك أو خلط اللغتين. كلماتك: \(englishWords) إنجليزية و\(spanishWords) إسبانية."
+    }
+
+    /// دمج تقدم لغة واحدة: اتحاد خطوات، أعلى دقة، أحدث نتيجة،
+    /// كلمات بلا تكرار داخل اللغة نفسها، ومستوى يُرفع ولا يُخفّض.
+    static func mergedLanguage(current: LanguageProgress,
+                               incoming: LanguageProgress,
+                               language: LearningLanguage) -> LanguageProgress {
+        var result = current
+        for (id, progress) in incoming.units {
+            var merged = result.units[id] ?? UnitProgress()
+            merged.completedSteps = Array(
+                Set(merged.completedSteps + progress.completedSteps)).sorted()
+            merged.bestAccuracy = max(merged.bestAccuracy, progress.bestAccuracy)
+            merged.bestFluency = max(merged.bestFluency, progress.bestFluency)
+            if let incomingDate = progress.lastStudied,
+               merged.lastStudied == nil
+                || incomingDate > (merged.lastStudied ?? .distantPast) {
+                merged.lastAccuracy = progress.lastAccuracy
+            }
+            merged.attempts = max(merged.attempts, progress.attempts)
+            merged.lastStudied = [merged.lastStudied, progress.lastStudied]
+                .compactMap { $0 }.max()
+            result.units[id] = merged
+        }
+        result.knownWords = Array(
+            Set(result.knownWords).union(incoming.knownWords)).sorted()
+        for (word, count) in incoming.wordErrors {
+            result.wordErrors[word] = max(result.wordErrors[word] ?? 0, count)
+        }
+        for (id, count) in incoming.drillAttempts {
+            result.drillAttempts[id] = max(result.drillAttempts[id] ?? 0, count)
+        }
+        result.streakDays = Array(
+            Set(result.streakDays).union(incoming.streakDays)).sorted()
+        for (word, count) in incoming.vocabMastery {
+            result.vocabMastery[word] = max(result.vocabMastery[word] ?? 0, count)
+        }
+        for (word, due) in incoming.reviewDue where result.reviewDue[word] == nil {
+            result.reviewDue[word] = due
+        }
+        for (id, text) in incoming.writingAnswers
+        where (result.writingAnswers[id] ?? "").isEmpty {
+            result.writingAnswers[id] = text
+        }
+        for (id, answers) in incoming.speakAnswers {
+            var merged = result.speakAnswers[id] ?? [:]
+            for (question, answer) in answers where (merged[question] ?? "").isEmpty {
+                merged[question] = answer
+            }
+            result.speakAnswers[id] = merged
+        }
+        for (level, assessment) in incoming.assessments {
+            if let existing = result.assessments[level] {
+                if assessment.date > existing.date {
+                    result.assessments[level] = assessment
+                }
+            } else {
+                result.assessments[level] = assessment
+            }
+        }
+        for word in incoming.personalWords {
+            var tagged = word
+            tagged.language = language.rawValue
+            if tagged.reviewDue.isEmpty {
+                tagged.reviewDue = dayString(
+                    Calendar.current.date(byAdding: .day, value: 1,
+                                          to: Date()) ?? Date())
+            }
+            tagged.pendingMeaning = tagged.meaningAR.isEmpty
+            if let index = result.personalWords.firstIndex(
+                where: { $0.id == tagged.id }) {
+                result.personalWords[index] =
+                    result.personalWords[index].merged(with: tagged)
+            } else {
+                result.personalWords.append(tagged)
+            }
+        }
+        if let incomingLevel = CEFRLevel(rawValue: incoming.currentLevel),
+           language.levels.contains(incomingLevel),
+           let currentLevel = CEFRLevel(rawValue: result.currentLevel),
+           incomingLevel.index > currentLevel.index {
+            result.currentLevel = incomingLevel.rawValue
+        }
+        if language.voiceLocales.contains(incoming.recognitionLocale),
+           !incoming.units.isEmpty {
+            result.recognitionLocale = incoming.recognitionLocale
+        }
+        if language.voiceLocales.contains(incoming.voiceLocale) {
+            result.voiceLocale = incoming.voiceLocale
+        }
+        result.totalUnits = Content.units(for: language).count
+        return result
     }
 
     // MARK: عمليات التعلم
@@ -266,7 +455,7 @@ final class ProgressStore: ObservableObject {
         streakDays.insert(Self.dayString(Date()))
     }
 
-    nonisolated static func dayString(_ date: Date) -> String {
+    static func dayString(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -276,9 +465,11 @@ final class ProgressStore: ObservableObject {
 
     // MARK: قاعدة الكلمات الشخصية «كلماتي»
 
-    func personalWord(forTerm term: String) -> PersonalWord? {
-        let key = PersonalWord.key(for: term)
-        return personalWords.first { $0.id == key }
+    func personalWord(forTerm term: String,
+                      language: LearningLanguage? = nil) -> PersonalWord? {
+        let target = language ?? selectedLanguage
+        let key = target.rawValue + ":" + PersonalWord.key(for: term)
+        return state(for: target).personalWords.first { $0.id == key }
     }
 
     /// حفظ كلمة مع منع التكرار: الموجودة تُدمج وتتراكم سياقاتها،
@@ -286,6 +477,29 @@ final class ProgressStore: ObservableObject {
     @discardableResult
     func mergePersonalWord(_ incoming: PersonalWord) -> PersonalWord {
         var word = incoming
+        // كلمة بلغة غير النشطة تُحفظ في قسم لغتها، لا في القائمة الظاهرة
+        if word.learningLanguage != selectedLanguage {
+            let language = word.learningLanguage
+            var state = inactiveStates[language] ?? .empty(for: language)
+            if word.reviewDue.isEmpty {
+                word.reviewDue = Self.dayString(
+                    Calendar.current.date(byAdding: .day, value: 1,
+                                          to: Date()) ?? Date())
+            }
+            word.pendingMeaning = word.meaningAR.isEmpty
+            if let index = state.personalWords.firstIndex(
+                where: { $0.id == word.id }) {
+                let merged = state.personalWords[index].merged(with: word)
+                state.personalWords[index] = merged
+                inactiveStates[language] = state
+                save()
+                return merged
+            }
+            state.personalWords.append(word)
+            inactiveStates[language] = state
+            save()
+            return word
+        }
         word.word = word.word.trimmingCharacters(in: .whitespacesAndNewlines)
         if word.reviewDue.isEmpty {
             word.reviewDue = Self.dayString(
@@ -305,6 +519,19 @@ final class ProgressStore: ObservableObject {
         var edited = word
         edited.updatedAt = Date()
         edited.pendingMeaning = edited.meaningAR.isEmpty
+        if edited.learningLanguage != selectedLanguage {
+            let language = edited.learningLanguage
+            var state = inactiveStates[language] ?? .empty(for: language)
+            if let index = state.personalWords.firstIndex(
+                where: { $0.id == edited.id }) {
+                state.personalWords[index] = edited
+            } else {
+                state.personalWords.append(edited)
+            }
+            inactiveStates[language] = state
+            save()
+            return
+        }
         if let index = personalWords.firstIndex(where: { $0.id == edited.id }) {
             personalWords[index] = edited
         } else {
@@ -340,14 +567,19 @@ final class ProgressStore: ObservableObject {
         personalWords.filter { $0.pendingMeaning }
     }
 
-    /// تصدير قاعدة الكلمات وحدها JSON متوافق مع الموقع (نفس حقول v3).
+    /// تصدير قاعدة الكلمات وحدها JSON v4: كلمات اللغتين موسومة
+    /// بلغتها حتى لا يضيع أي قسم عند الاستيراد.
     func exportWordsData() -> Data {
+        let allWords = LearningLanguage.allCases.flatMap {
+            state(for: $0).personalWords
+        }
         let payload: [String: Any] = [
             "app": "ReadToSpeakAI",
-            "version": 3,
-            "appVersion": "1.3.0",
+            "version": 4,
+            "appVersion": "1.4.0",
             "exportedAt": ISO8601DateFormatter().string(from: Date()),
-            "personalWords": personalWords.map { word in
+            "selectedLanguage": selectedLanguage.rawValue,
+            "personalWords": allWords.map { word in
                 (try? JSONSerialization.jsonObject(
                     with: Self.encoder.encode(word))) ?? [:]
             },
@@ -358,12 +590,14 @@ final class ProgressStore: ObservableObject {
 
     // MARK: مؤشرات
 
-    var totalUnits: Int { Content.units.count }
+    var totalUnits: Int { Content.units(for: selectedLanguage).count }
     var completedUnitsCount: Int {
-        Content.units.filter { progress(for: $0).isComplete }.count
+        Content.units(for: selectedLanguage)
+            .filter { progress(for: $0).isComplete }.count
     }
     var masteredUnitsCount: Int {
-        Content.units.filter { progress(for: $0).isMastered }.count
+        Content.units(for: selectedLanguage)
+            .filter { progress(for: $0).isMastered }.count
     }
     var totalAttempts: Int { units.values.reduce(0) { $0 + $1.attempts } }
     var averageBestAccuracy: Double {
@@ -375,16 +609,17 @@ final class ProgressStore: ObservableObject {
         wordErrors.sorted { $0.value > $1.value }.prefix(12).map { (word: $0.key, count: $0.value) }
     }
     var nextUnit: LearningUnit {
-        let ordered = CEFRLevel.allCases
+        let languageUnits = Content.units(for: selectedLanguage)
+        let ordered = selectedLanguage.levels
             .filter { $0.index >= currentLevel.index }
-            .flatMap { Content.units(for: $0) }
+            .flatMap { Content.units(for: $0, language: selectedLanguage) }
         if let unfinished = ordered.first(where: { !progress(for: $0).isComplete }) {
             return unfinished
         }
-        return Content.units.last ?? Content.units[0]
+        return languageUnits.last ?? languageUnits[0]
     }
     func levelFraction(_ level: CEFRLevel) -> Double {
-        let list = Content.units(for: level)
+        let list = Content.units(for: level, language: selectedLanguage)
         guard !list.isEmpty else { return 0 }
         let done = list.reduce(0.0) { sum, unit in
             sum + Double(Set(progress(for: unit).completedSteps).count) / 6.0
@@ -393,7 +628,7 @@ final class ProgressStore: ObservableObject {
     }
     /// جاهزية الانتقال: ٨٠٪ من وحدات المستوى مكتملة ومتوسط أفضل دقة ٨٠٪+.
     func readyForNextLevel(_ level: CEFRLevel) -> Bool {
-        let list = Content.units(for: level)
+        let list = Content.units(for: level, language: selectedLanguage)
         guard !list.isEmpty else { return false }
         let complete = list.filter { progress(for: $0).isComplete }.count
         let accuracies = list.map { progress(for: $0).bestAccuracy }.filter { $0 > 0 }

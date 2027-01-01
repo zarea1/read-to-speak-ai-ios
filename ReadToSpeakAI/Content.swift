@@ -48,14 +48,30 @@ enum Content {
         LearningUnit(id: "c2-6", level: .c2, order: 6, titleEN: "The Future of Work, Reconsidered", titleAR: "إعادة النظر في مستقبل العمل", textEN: "Predictions about work oscillate between utopian leisure and mass obsolescence, yet history suggests a messier pattern of tasks recombining around new tools. The decisive question is not whether jobs vanish, but who captures the productivity gains and whether institutions redistribute time, income, and dignity accordingly.", translationAR: "تتأرجح التنبؤات عن العمل بين فراغ يوتوبي وتقادم جماعي، لكن التاريخ يقترح نمطًا أكثر فوضوية: مهام يعاد تركيبها حول أدوات جديدة. السؤال الحاسم ليس هل تختفي الوظائف، بل من يستحوذ على مكاسب الإنتاجية وهل تعيد المؤسسات توزيع الوقت والدخل والكرامة تبعًا لذلك.", vocabulary: [VocabItem(word: "oscillate", meaningAR: "يتأرجح", phrase: "predictions oscillate"), VocabItem(word: "utopian", meaningAR: "يوتوبي", phrase: "utopian leisure"), VocabItem(word: "obsolescence", meaningAR: "تقادم", phrase: "mass obsolescence"), VocabItem(word: "recombine", meaningAR: "يعيد التركيب", phrase: "tasks recombining"), VocabItem(word: "redistribute", meaningAR: "يعيد التوزيع", phrase: "redistribute time and income")], conversationQuestions: ["Will AI create or destroy more jobs?", "Who should benefit from productivity gains?", "What would you do with a four-day week?"], reviewPromptAR: "قدّم رؤية متوازنة لمستقبل العمل مدعومة بثلاث حجج."),
     ]
 
-    /// كل الوحدات مرتبة بالمستوى ثم الترتيب: 84 وحدة (12 لكل مستوى).
+    /// وحدات الإنجليزية مرتبة بالمستوى ثم الترتيب: 84 وحدة (12 لكل
+    /// مستوى A2–C2). الاسم التاريخي `units` يبقى للإنجليزية حتى لا
+    /// يتغير أي معرّف أو تقدم قديم.
     static let units: [LearningUnit] = (coreUnits + ContentExpansion.units)
         .sorted { ($0.level.index, $0.order) < ($1.level.index, $1.order) }
 
+    /// وحدات الإسبانية: 48 وحدة (8 لكل مستوى A1–C2) في SpanishContent.
+    static var spanishUnits: [LearningUnit] { SpanishContent.units }
+    static var allUnits: [LearningUnit] { units + spanishUnits }
+
+    static func units(for language: LearningLanguage) -> [LearningUnit] {
+        language == .english ? units : spanishUnits
+    }
     static func units(for level: CEFRLevel) -> [LearningUnit] {
         units.filter { $0.level == level }.sorted { $0.order < $1.order }
     }
-    static func unit(id: String) -> LearningUnit? { units.first { $0.id == id } }
+    static func units(for level: CEFRLevel,
+                      language: LearningLanguage) -> [LearningUnit] {
+        units(for: language).filter { $0.level == level }
+            .sorted { $0.order < $1.order }
+    }
+    static func unit(id: String) -> LearningUnit? {
+        allUnits.first { $0.id == id }
+    }
 }
 
 
@@ -85,4 +101,25 @@ enum PronunciationContent {
         PronunciationDrill(id: "in5", kind: .intonation, titleAR: "الاعتذار واللطف", promptEN: "I am so sorry, could you repeat that please?", tipAR: "صوت ناعم صاعد قليلًا في الطلب المهذب يبدو ألطف."),
         PronunciationDrill(id: "in4", kind: .intonation, titleAR: "مفاجأة واهتمام", promptEN: "Really? That is wonderful news!", tipAR: "مدّ الصوت وارفعه لإظهار المفاجأة الصادقة.")
     ]
+
+    /// تمارين نطق إسبانية أصلية: حروف متحركة نقية، ñ، لكنات، ربط، تنغيم.
+    static let spanishDrills: [PronunciationDrill] = [
+        PronunciationDrill(id: "es-mp1", kind: .minimalPairs, titleAR: "año / ano", promptEN: "Este año viajo a España.", tipAR: "حرف ñ صوت مستقل تمامًا عن n: año تعني سنة، ولا تُنطق ano أبدًا.", language: .spanish, meaningAR: "هذه السنة أسافر إلى إسبانيا."),
+        PronunciationDrill(id: "es-mp2", kind: .minimalPairs, titleAR: "sí / si", promptEN: "Sí, si quieres, ven conmigo.", tipAR: "اللكنة على sí تعني نعم، وsi دون لكنة تعني إذا؛ النطق متقارب والمعنى من السياق والكتابة.", language: .spanish, meaningAR: "نعم، إذا أردت، تعال معي."),
+        PronunciationDrill(id: "es-mp3", kind: .minimalPairs, titleAR: "papá / papa", promptEN: "Mi papá come una papa.", tipAR: "اللكنة الأخيرة في papá (أبي) مقابل papa (بطاطس في أمريكا اللاتينية) تغيّر المعنى.", language: .spanish, meaningAR: "أبي يأكل حبة بطاطس."),
+        PronunciationDrill(id: "es-mp4", kind: .minimalPairs, titleAR: "hola / ola", promptEN: "¡Hola! Mira la ola del mar.", tipAR: "حرف h صامت دائمًا: hola وola تُنطقان بالصوت نفسه تقريبًا.", language: .spanish, meaningAR: "مرحبًا! انظر إلى موجة البحر."),
+        PronunciationDrill(id: "es-st1", kind: .stress, titleAR: "نبر الكلمة واللكنة", promptEN: "El médico llegó rápido a la clínica.", tipAR: "كل لكنة مكتوبة هي موضع النبر: MÉ-di-co، lle-GÓ، RÁ-pi-do، CLÍ-ni-ca.", language: .spanish, meaningAR: "وصل الطبيب بسرعة إلى العيادة."),
+        PronunciationDrill(id: "es-st2", kind: .stress, titleAR: "كلمات بلا لكنة", promptEN: "La casa blanca está cerca de la plaza.", tipAR: "الكلمة المنتهية بحرف متحرك نبرها على المقطع قبل الأخير غالبًا: CA-sa, BLAN-ca, CER-ca.", language: .spanish, meaningAR: "البيت الأبيض قريب من الساحة."),
+        PronunciationDrill(id: "es-st3", kind: .stress, titleAR: "¿Dónde? / donde", promptEN: "¿Dónde está el niño que juega donde vive Ana?", tipAR: "كلمات السؤال تحمل لكنة ونبرًا أوضح: DÓN-de، وحرف ñ في niño واضح ومستقل.", language: .spanish, meaningAR: "أين الطفل الذي يلعب حيث تسكن آنا؟"),
+        PronunciationDrill(id: "es-cs1", kind: .connectedSpeech, titleAR: "ربط المتحركات", promptEN: "Voy a España en agosto.", tipAR: "اربط المتحركات المتجاورة بسلاسة: voy_a_España_en_agosto دون وقفات بين الكلمات.", language: .spanish, meaningAR: "أذهب إلى إسبانيا في أغسطس."),
+        PronunciationDrill(id: "es-cs2", kind: .connectedSpeech, titleAR: "حرف h الصامت", promptEN: "Hoy hace mucho calor en la ciudad.", tipAR: "لا تنطق h في hoy وhace؛ ابدأ بالحرف المتحرك مباشرة واربط الكلمات.", language: .spanish, meaningAR: "اليوم الجو حار جدًا في المدينة."),
+        PronunciationDrill(id: "es-cs3", kind: .connectedSpeech, titleAR: "ll وy", promptEN: "Yo llamo a mi hermana todos los días.", tipAR: "في معظم اللهجات ll وy صوت واحد قريب من ي مشددة خفيفة: YO, LLA-mo.", language: .spanish, meaningAR: "أتصل بأختي كل يوم."),
+        PronunciationDrill(id: "es-in1", kind: .intonation, titleAR: "سؤال بعلامتين ¿؟", promptEN: "¿Quieres aprender español conmigo?", tipAR: "ابدأ السؤال بعلامة ¿ وارفع صوتك في نهايته؛ العلامتان تحيطان بالسؤال كله.", language: .spanish, meaningAR: "هل تريد أن تتعلم الإسبانية معي؟"),
+        PronunciationDrill(id: "es-in2", kind: .intonation, titleAR: "تعجب بعلامتين ¡!", promptEN: "¡Qué día tan bonito para caminar!", tipAR: "علامة ¡ في البداية تنبّهك لنبرة التعجب من أول كلمة، لا في النهاية فقط.", language: .spanish, meaningAR: "يا له من يوم جميل للمشي!"),
+        PronunciationDrill(id: "es-in3", kind: .intonation, titleAR: "اختيار بين شيئين", promptEN: "¿Prefieres té, café o jugo de naranja?", tipAR: "ارفع الصوت مع كل اختيار واخفضه مع الأخير، وانتبه للكنة café.", language: .spanish, meaningAR: "هل تفضّل الشاي أم القهوة أم عصير البرتقال؟"),
+    ]
+
+    static func drills(for language: LearningLanguage) -> [PronunciationDrill] {
+        language == .english ? drills : spanishDrills
+    }
 }

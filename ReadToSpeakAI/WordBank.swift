@@ -30,17 +30,21 @@ enum WordLearningStatus: String, Codable, CaseIterable {
 }
 
 struct WordContext: Codable, Equatable, Hashable {
-    var sentenceEN: String = ""
+    var sentenceEN: String = ""   // جملة بلغة التعلم (الاسم تاريخي)
     var sentenceAR: String = ""
     var unitID: String = ""
     var unitTitle: String = ""
     var level: String = ""
     var date: Date = Date()
+    var language: String = "en"   // v4: لغة السياق، القديم إنجليزي
 }
 
 struct PersonalWord: Codable, Identifiable, Equatable {
-    var id: String { Self.key(for: word) }
+    /// مفتاح الهوية يشمل اللغة: red الإنجليزية وred الإسبانية كلمتان
+    /// منفصلتان لا تندمجان أبدًا.
+    var id: String { language + ":" + Self.key(for: word) }
     var word: String
+    var language: String = "en"   // v4: en/es، والقديم دون وسم إنجليزي
     var meaningAR: String = ""
     var ipa: String = ""
     var partOfSpeechAR: String = ""
@@ -64,14 +68,19 @@ struct PersonalWord: Codable, Identifiable, Equatable {
     var reviewCount: Int = 0
     var correctCount: Int = 0
 
-    /// مفتاح منع التكرار: حروف صغيرة، بلا ترقيم طرفي، مسافات موحدة.
+    /// مفتاح منع التكرار: حروف صغيرة، بلا ترقيم طرفي (بما فيه ¿¡)،
+    /// مسافات موحدة. اللكنات وñ وü تبقى كما هي لأنها جزء من الكلمة
+    /// الإسبانية: año لا تساوي ano، وsí لا تساوي si في الحفظ.
     static func key(for raw: String) -> String {
         var text = raw.lowercased()
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        text = text.trimmingCharacters(in: CharacterSet(charactersIn: ".,!?;:\"'()[]{}"))
+        text = text.trimmingCharacters(
+            in: CharacterSet(charactersIn: ".,!?;:\"'()[]{}¿¡«»"))
         if text.hasSuffix("'s") { text = String(text.dropLast(2)) }
         return text.split(separator: " ").joined(separator: " ")
     }
+
+    var learningLanguage: LearningLanguage { LearningLanguage.from(language) }
 
     var isDueToday: Bool {
         !reviewDue.isEmpty && reviewDue <= ProgressStore.dayString(Date())
@@ -119,7 +128,7 @@ struct PersonalWord: Codable, Identifiable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case word, meaningAR, ipa, partOfSpeechAR, exampleEN, exampleAR
+        case word, language, meaningAR, ipa, partOfSpeechAR, exampleEN, exampleAR
         case synonyms, antonyms, forms, formsAreSuggested, audioURL, note
         case status, source, pendingMeaning, level, contexts
         case createdAt, updatedAt, reviewStage, reviewDue
@@ -131,6 +140,8 @@ struct PersonalWord: Codable, Identifiable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         word = try c.decodeIfPresent(String.self, forKey: .word) ?? ""
+        language = LearningLanguage.from(
+            try c.decodeIfPresent(String.self, forKey: .language)).rawValue
         meaningAR = try c.decodeIfPresent(String.self, forKey: .meaningAR) ?? ""
         ipa = try c.decodeIfPresent(String.self, forKey: .ipa) ?? ""
         partOfSpeechAR = try c.decodeIfPresent(String.self, forKey: .partOfSpeechAR) ?? ""
@@ -209,9 +220,11 @@ enum WordLookupService {
     /// ثم مفردات المنهج على الجهاز. لا يرمي أبدًا؛ عند الفشل الكامل
     /// يعيد كلمة محفوظة بانتظار المعنى مع سبب واضح.
     static func lookup(term: String, context: WordContext?,
-                       level: CEFRLevel, serverURLString: String) async -> WordLookupOutcome {
+                       level: CEFRLevel, serverURLString: String,
+                       language: LearningLanguage = .english) async -> WordLookupOutcome {
         let clean = term.trimmingCharacters(in: .whitespacesAndNewlines)
         var result = PersonalWord(word: clean)
+        result.language = language.rawValue
         result.level = context?.level ?? level.rawValue
         if let context, !context.sentenceEN.isEmpty {
             result.contexts = [context]
@@ -222,7 +235,8 @@ enum WordLookupService {
         // ١) خادم AI الخاص بالموقع: معنى عربي حسب السياق
         if let url = httpsURL(serverURLString),
            let fromServer = await lookupOnServer(url: url, term: clean,
-                                                 context: context, level: level) {
+                                                 context: context, level: level,
+                                                 language: language) {
             result = apply(fromServer, to: result)
             result.source = "ذكاء اصطناعي عبر خادم موقعك، حسب سياق الجملة"
             result.pendingMeaning = result.meaningAR.isEmpty
@@ -231,14 +245,29 @@ enum WordLookupService {
                 messageAR: "المعنى من خادم AI الخاص بموقعك وحسب سياق الجملة. حُفظت الكلمة في «كلماتي».")
         }
 
-        // ٢) قاموس حر (نطق IPA وصوت ونوع ومرادفات) + ترجمة آلية للمعنى
-        if let fromDictionary = await lookupInFreeDictionary(term: clean) {
+        // ٢) للإسبانية: مفردات المنهج على الجهاز أولًا (معنى ومثال
+        // مترجم دون إنترنت)، لأن القاموس الحر المتاح إنجليزي.
+        if language == .spanish,
+           let offline = offlineVocabularyMatch(term: clean, language: language) {
+            result.meaningAR = offline.meaningAR
+            result.exampleEN = offline.phrase
+            result.exampleAR = offline.exampleAR
+            result.source = "مفردات منهج الإسبانية على الجهاز (دون إنترنت)"
+            result.pendingMeaning = false
+            return WordLookupOutcome(
+                word: result,
+                messageAR: "وجدنا الكلمة في مفردات منهج الإسبانية على جهازك دون إنترنت. حُفظت في «كلماتي» الإسبانية.")
+        }
+
+        // ٣) قاموس حر إنجليزي (نطق IPA وصوت ونوع ومرادفات) + ترجمة آلية
+        if language == .english,
+           let fromDictionary = await lookupInFreeDictionary(term: clean) {
             result = apply(fromDictionary, to: result)
             if result.meaningAR.isEmpty {
-                result.meaningAR = await translateToArabic(clean) ?? ""
+                result.meaningAR = await translateToArabic(clean, language: language) ?? ""
             }
             if !result.exampleEN.isEmpty, result.exampleAR.isEmpty {
-                result.exampleAR = await translateToArabic(result.exampleEN) ?? ""
+                result.exampleAR = await translateToArabic(result.exampleEN, language: language) ?? ""
             }
             result.source = "قاموس حر على الإنترنت + ترجمة آلية للمعنى العربي"
             result.pendingMeaning = result.meaningAR.isEmpty
@@ -249,8 +278,9 @@ enum WordLookupService {
                     : "النطق والنوع والمرادفات من قاموس حر، والمعنى العربي ترجمة آلية قد تحتاج مراجعة في سياقك. حُفظت الكلمة في «كلماتي».")
         }
 
-        // ٣) ترجمة آلية وحدها (تنفع للعبارات)
-        if let translated = await translateToArabic(clean), !translated.isEmpty {
+        // ٤) ترجمة آلية وحدها بلغة التعلم (تنفع للعبارات)
+        if let translated = await translateToArabic(clean, language: language),
+           !translated.isEmpty {
             result.meaningAR = translated
             result.partOfSpeechAR = clean.contains(" ") ? "عبارة" : ""
             result.source = "ترجمة آلية على الإنترنت"
@@ -260,10 +290,11 @@ enum WordLookupService {
                 messageAR: "المعنى ترجمة آلية قد تحتاج مراجعة في سياقك. حُفظت الكلمة في «كلماتي»، ويمكنك تعديل المعنى من صفحتها.")
         }
 
-        // ٤) مفردات المنهج على الجهاز — تعمل دون إنترنت
-        if let offline = offlineVocabularyMatch(term: clean) {
+        // ٥) مفردات المنهج على الجهاز — تعمل دون إنترنت
+        if let offline = offlineVocabularyMatch(term: clean, language: language) {
             result.meaningAR = offline.meaningAR
             result.exampleEN = offline.phrase
+            result.exampleAR = offline.exampleAR
             result.source = "مفردات منهج التطبيق على الجهاز (دون إنترنت)"
             result.pendingMeaning = false
             return WordLookupOutcome(
@@ -271,7 +302,7 @@ enum WordLookupService {
                 messageAR: "وجدنا الكلمة في مفردات المنهج على جهازك دون إنترنت. حُفظت في «كلماتي».")
         }
 
-        // ٥) لا اتصال ولا نتيجة: تُحفظ بانتظار المعنى ولا تضيع
+        // ٦) لا اتصال ولا نتيجة: تُحفظ بانتظار المعنى ولا تضيع
         result.pendingMeaning = true
         result.source = ""
         return WordLookupOutcome(
@@ -307,7 +338,8 @@ enum WordLookupService {
     /// (يقبل camelCase وsnake_case، أو JSON داخل reply).
     private static func lookupOnServer(url: URL, term: String,
                                        context: WordContext?,
-                                       level: CEFRLevel) async -> PersonalWord? {
+                                       level: CEFRLevel,
+                                       language: LearningLanguage) async -> PersonalWord? {
         var request = URLRequest(url: url, timeoutInterval: 25)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -316,8 +348,9 @@ enum WordLookupService {
             "word": term,
             "context": context?.sentenceEN ?? "",
             "level": level.rawValue,
+            "language": language.rawValue,
             "app": "ReadToSpeakAI-iOS",
-            "version": "1.3.0",
+            "version": "1.4.0",
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
         request.httpBody = data
@@ -424,12 +457,13 @@ enum WordLookupService {
     }
 
     /// ترجمة آلية حرة بلا مفتاح (MyMemory) — تُعلن كمصدر دائمًا.
-    private static func translateToArabic(_ text: String) async -> String? {
+    private static func translateToArabic(_ text: String,
+                                          language: LearningLanguage = .english) async -> String? {
         let trimmed = String(text.prefix(450))
         var components = URLComponents(string: "https://api.mymemory.translated.net/get")
         components?.queryItems = [
             URLQueryItem(name: "q", value: trimmed),
-            URLQueryItem(name: "langpair", value: "en|ar"),
+            URLQueryItem(name: "langpair", value: "\(language.rawValue)|ar"),
         ]
         guard let url = components?.url else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 15)
@@ -526,23 +560,42 @@ enum WordLookupService {
         }
     }
 
-    /// بحث دون إنترنت في مفردات المنهج (462 كلمة وعبارة بمعانيها).
-    static func offlineVocabularyMatch(term: String) -> VocabItem? {
+    /// بحث دون إنترنت في مفردات منهج لغة التعلم وحدها: 462 مفردة
+    /// إنجليزية أو 288 إسبانية، فلا تختلط معاني اللغتين. مطابقة
+    /// الإسبانية تتسامح مع غياب اللكنة في البحث فقط (medico ← médico)
+    /// لكنها لا تدمج ñ مع n أبدًا.
+    static func offlineVocabularyMatch(term: String,
+                                       language: LearningLanguage = .english) -> VocabItem? {
         let key = PersonalWord.key(for: term)
         var variants = [key]
-        for suffix in ["ies", "es", "s", "ing", "ed", "er", "est", "ly"] {
+        let suffixes = language == .english
+            ? ["ies", "es", "s", "ing", "ed", "er", "est", "ly"]
+            : ["ando", "iendo", "ados", "adas", "ado", "ada", "es", "s"]
+        for suffix in suffixes {
             if key.hasSuffix(suffix), key.count > suffix.count + 2 {
                 variants.append(String(key.dropLast(suffix.count)))
             }
         }
         if key.hasSuffix("ies") { variants.append(String(key.dropLast(3)) + "y") }
         if key.hasSuffix("ied") { variants.append(String(key.dropLast(3)) + "y") }
-        for unit in Content.units {
-            for item in unit.vocabulary
-            where variants.contains(PersonalWord.key(for: item.word)) {
-                return item
+        let foldedVariants = Set(variants.map { accentFolded($0) })
+        for unit in Content.units(for: language) {
+            for item in unit.vocabulary {
+                let itemKey = PersonalWord.key(for: item.word)
+                if variants.contains(itemKey)
+                    || foldedVariants.contains(accentFolded(itemKey)) {
+                    return item
+                }
             }
         }
         return nil
+    }
+
+    /// طيّ اللكنات للمطابقة فقط مع إبقاء ñ حرفًا مستقلًا.
+    static func accentFolded(_ text: String) -> String {
+        let map: [Character: Character] = [
+            "á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u",
+        ]
+        return String(text.map { map[$0] ?? $0 })
     }
 }

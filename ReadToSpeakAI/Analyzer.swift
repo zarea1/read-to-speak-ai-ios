@@ -17,10 +17,11 @@ enum ReadingAnalyzer {
     // MARK: واجهة عامة
 
     static func analyze(target: String, outcome: TranscriptionOutcome,
-                        duration: TimeInterval) -> SpeechAnalysis {
+                        duration: TimeInterval,
+                        language: LearningLanguage = .english) -> SpeechAnalysis {
         var analysis = analyze(target: target, transcript: outcome.text,
                                duration: duration, segments: outcome.segments,
-                               confidence: outcome.confidence)
+                               confidence: outcome.confidence, language: language)
         analysis.localeUsed = outcome.localeIdentifier
         analysis.usedOnDevice = outcome.onDevice
         analysis.partialFallback = outcome.partialFallback
@@ -29,14 +30,16 @@ enum ReadingAnalyzer {
 
     static func analyze(target: String, transcript: String, duration: TimeInterval,
                         segments: [SegmentInfo] = [],
-                        confidence: Double? = nil) -> SpeechAnalysis {
-        let targetDisplay = displayWords(target)
-        let spokenDisplay = displayWords(transcript)
-        let targetTokens = tokenize(targetDisplay)   // (displayIndex, canonical)
-        let spokenTokens = tokenize(spokenDisplay)
+                        confidence: Double? = nil,
+                        language: LearningLanguage = .english) -> SpeechAnalysis {
+        let targetDisplay = displayWords(target, language: language)
+        let spokenDisplay = displayWords(transcript, language: language)
+        let targetTokens = tokenize(targetDisplay, language: language)
+        let spokenTokens = tokenize(spokenDisplay, language: language)
 
         let ops = align(target: targetTokens.map { $0.canonical },
-                        spoken: spokenTokens.map { $0.canonical })
+                        spoken: spokenTokens.map { $0.canonical },
+                        language: language)
 
         // تجميع نتائج الرموز على مستوى كلمة العرض الأصلية
         var statusByDisplay: [Int: WordStatus] = [:]
@@ -139,7 +142,8 @@ enum ReadingAnalyzer {
     // MARK: التطبيع
 
     /// كلمات العرض: النص كما هو مع إزالة ترقيم الأطراف وتحويل الرموز لكلمات.
-    static func displayWords(_ text: String) -> [String] {
+    static func displayWords(_ text: String,
+                             language: LearningLanguage = .english) -> [String] {
         var prepared = text
         let symbolRules: [(String, String)] = [
             ("%", " percent "), ("&", " and "), ("+", " plus "), ("=", " equals "),
@@ -149,7 +153,9 @@ enum ReadingAnalyzer {
         for (symbol, word) in symbolRules {
             prepared = prepared.replacingOccurrences(of: symbol, with: word)
         }
-        let trimSet = CharacterSet(charactersIn: ".,!?;:\"()[]{}«»“”‘’")
+        // ¿¡ علامتا سؤال/تعجب إسبانيتان تحيطان بالجملة، تُزالان من
+        // أطراف الكلمات كغيرهما من الترقيم دون مساس باللكنات أو ñ.
+        let trimSet = CharacterSet(charactersIn: ".,!?;:¿¡\"()[]{}«»“”‘’")
         return prepared.split(separator: " ").map {
             String($0).trimmingCharacters(in: trimSet)
         }.filter { !$0.isEmpty }
@@ -157,10 +163,11 @@ enum ReadingAnalyzer {
 
     struct Token { let display: Int; let canonical: String }
 
-    static func tokenize(_ display: [String]) -> [Token] {
+    static func tokenize(_ display: [String],
+                         language: LearningLanguage = .english) -> [Token] {
         var tokens: [Token] = []
         for (index, word) in display.enumerated() {
-            for canonical in canonicalTokens(word) {
+            for canonical in canonicalTokens(word, language: language) {
                 tokens.append(Token(display: index, canonical: canonical))
             }
         }
@@ -168,7 +175,9 @@ enum ReadingAnalyzer {
     }
 
     /// صيغة موحّدة للمقارنة فقط؛ العرض يبقى بالنص الأصلي.
-    static func canonicalTokens(_ rawWord: String) -> [String] {
+    static func canonicalTokens(_ rawWord: String,
+                                language: LearningLanguage = .english) -> [String] {
+        if language == .spanish { return spanishCanonicalTokens(rawWord) }
         var word = rawWord.lowercased()
             .replacingOccurrences(of: "’", with: "'")
             .replacingOccurrences(of: "‘", with: "'")
@@ -204,6 +213,62 @@ enum ReadingAnalyzer {
         }
         word = word.replacingOccurrences(of: "'", with: "")
         return [canonicalSpelling(word)]
+    }
+
+    // MARK: التطبيع الإسباني
+
+    /// صيغة مقارنة إسبانية: حروف صغيرة مع بقاء اللكنات (á é í ó ú)
+    /// وñ وü كما هي لأنها جزء من الكلمة، وفكّ al/del، وأرقام إسبانية.
+    /// اختلاف اللكنة وحدها يُحسب قربًا في similarityCost لا تطابقًا
+    /// تامًا، وñ لا تُطوى إلى n أبدًا (año ≠ ano).
+    static func spanishCanonicalTokens(_ rawWord: String) -> [String] {
+        var word = rawWord.lowercased()
+            .trimmingCharacters(in: CharacterSet(
+                charactersIn: ".,!?;:¿¡\"()[]{}«»"))
+        if word.contains("-") {
+            return word.split(separator: "-")
+                .flatMap { spanishCanonicalTokens(String($0)) }
+        }
+        switch word {
+        case "al": return ["a", "el"]
+        case "del": return ["de", "el"]
+        default: break
+        }
+        if let numberWords = spanishNumberToWords(word) { return numberWords }
+        word = word.replacingOccurrences(of: "'", with: "")
+        return [word]
+    }
+
+    /// طيّ لكنات للمقارنة فقط، مع إبقاء ñ حرفًا مستقلًا تمامًا.
+    static func accentFoldedSpanish(_ word: String) -> String {
+        let map: [Character: Character] = [
+            "á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u",
+        ]
+        return String(word.map { map[$0] ?? $0 })
+    }
+
+    static func spanishNumberToWords(_ word: String) -> [String]? {
+        let cleaned = word.replacingOccurrences(of: ".", with: "")
+            .replacingOccurrences(of: ",", with: "")
+        guard let n = Int(cleaned), cleaned.allSatisfy({ $0.isNumber }),
+              n >= 0, n < 1000 else { return nil }
+        let ones = ["cero", "uno", "dos", "tres", "cuatro", "cinco",
+                    "seis", "siete", "ocho", "nueve", "diez", "once",
+                    "doce", "trece", "catorce", "quince", "dieciséis",
+                    "diecisiete", "dieciocho", "diecinueve", "veinte"]
+        if n <= 20 { return [ones[n]] }
+        let tens = ["", "", "veinte", "treinta", "cuarenta", "cincuenta",
+                    "sesenta", "setenta", "ochenta", "noventa"]
+        if n < 30 { return ["veinti" + ones[n - 20]] }
+        if n < 100 {
+            return [tens[n / 10]] + (n % 10 == 0 ? [] : ["y", ones[n % 10]])
+        }
+        let hundreds = ["", "ciento", "doscientos", "trescientos",
+                        "cuatrocientos", "quinientos", "seiscientos",
+                        "setecientos", "ochocientos", "novecientos"]
+        if n == 100 { return ["cien"] }
+        return [hundreds[n / 100]]
+            + (n % 100 == 0 ? [] : spanishNumberToWords(String(n % 100)) ?? [])
     }
 
     private static let contractionMap: [String: [String]] = [
@@ -339,7 +404,8 @@ enum ReadingAnalyzer {
 
     /// Needleman–Wunsch: حذف كلمة أو إضافتها يكلّف موضعه فقط،
     /// ولا يزيح مطابقة بقية النص كما كانت تفعل المطابقة الجشعة.
-    static func align(target: [String], spoken: [String]) -> [AlignOp] {
+    static func align(target: [String], spoken: [String],
+                      language: LearningLanguage = .english) -> [AlignOp] {
         let n = target.count, m = spoken.count
         if n == 0 { return spoken.indices.map { .extra(spoken: $0) } }
         if m == 0 { return target.indices.map { .missing(target: $0) } }
@@ -350,7 +416,7 @@ enum ReadingAnalyzer {
         for j in 1...m { dp[0][j] = Double(j) * insertionCost; choice[0][j] = 2 }
         for i in 1...n {
             for j in 1...m {
-                let sub = dp[i - 1][j - 1] + similarityCost(target[i - 1], spoken[j - 1])
+                let sub = dp[i - 1][j - 1] + similarityCost(target[i - 1], spoken[j - 1], language: language)
                 let del = dp[i - 1][j] + deletionCost
                 let ins = dp[i][j - 1] + insertionCost
                 if sub <= del && sub <= ins { dp[i][j] = sub; choice[i][j] = 0 }
@@ -363,7 +429,8 @@ enum ReadingAnalyzer {
         while i > 0 || j > 0 {
             if i > 0 && j > 0 && choice[i][j] == 0 {
                 ops.append(.match(target: i - 1, spoken: j - 1,
-                                  cost: similarityCost(target[i - 1], spoken[j - 1])))
+                                  cost: similarityCost(target[i - 1], spoken[j - 1],
+                                                       language: language)))
                 i -= 1; j -= 1
             } else if i > 0 && (j == 0 || choice[i][j] == 1) {
                 ops.append(.missing(target: i - 1)); i -= 1
@@ -375,8 +442,10 @@ enum ReadingAnalyzer {
     }
 
     /// كلفة عدم التطابق بين كلمتين: 0 تامة، أقل من 1 قريبة، 1 مختلفة.
-    static func similarityCost(_ a: String, _ b: String) -> Double {
+    static func similarityCost(_ a: String, _ b: String,
+                               language: LearningLanguage = .english) -> Double {
         if a == b { return 0 }
+        if language == .spanish { return spanishSimilarityCost(a, b) }
         if homophoneGroup(a) != nil && homophoneGroup(a) == homophoneGroup(b) { return 0.15 }
         let articles: Set<String> = ["a", "an", "the"]
         if articles.contains(a) && articles.contains(b) { return 0.4 }
@@ -387,6 +456,77 @@ enum ReadingAnalyzer {
         if distance == 2 && max(a.count, b.count) >= 8 { return 0.5 }
         if (a.hasPrefix(b) || b.hasPrefix(a)) && min(a.count, b.count) >= 4 { return 0.45 }
         return 1.0
+    }
+
+    /// كلفة إسبانية: لكنة مفقودة قرب شبه تام، وñ مقابل n خطأ حقيقي
+    /// لكنه قريب صوتيًا، وأدوات تعريف متبادلة، ومتشابهات إسبانية
+    /// (hola/ola بحرف h الصامت، hay/ay، tubo/tuvo بتبادل b/v).
+    static func spanishSimilarityCost(_ a: String, _ b: String) -> Double {
+        if accentFoldedSpanish(a) == accentFoldedSpanish(b) { return 0.1 }
+        let enyeFoldedA = a.replacingOccurrences(of: "ñ", with: "n")
+        let enyeFoldedB = b.replacingOccurrences(of: "ñ", with: "n")
+        if accentFoldedSpanish(enyeFoldedA) == accentFoldedSpanish(enyeFoldedB) {
+            return 0.35   // año/ano: قريبة لكنها ليست الكلمة نفسها
+        }
+        let groups: [[String]] = [
+            ["hola", "ola"], ["hay", "ay"], ["tubo", "tuvo"],
+            ["echo", "hecho"], ["hasta", "asta"], ["caza", "casa"],
+            ["coser", "cocer"], ["vaya", "valla", "baya"],
+            ["haya", "halla"], ["grabar", "gravar"],
+        ]
+        if let group = groups.first(where: { $0.contains(a) }),
+           group.contains(b) { return 0.15 }
+        let articles: Set<String> = ["el", "la", "los", "las", "un", "una",
+                                     "unos", "unas"]
+        if articles.contains(a) && articles.contains(b) { return 0.4 }
+        if spanishStem(a) == spanishStem(b) && spanishStem(a).count >= 3 {
+            return 0.3
+        }
+        if spanishPhoneticSkeleton(a) == spanishPhoneticSkeleton(b)
+            && a.count >= 3 { return 0.3 }
+        let distance = editDistance(accentFoldedSpanish(a),
+                                    accentFoldedSpanish(b))
+        if distance == 1 && max(a.count, b.count) >= 4 { return 0.35 }
+        if distance == 2 && max(a.count, b.count) >= 8 { return 0.5 }
+        if (a.hasPrefix(b) || b.hasPrefix(a)) && min(a.count, b.count) >= 4 {
+            return 0.45
+        }
+        return 1.0
+    }
+
+    private static func spanishStem(_ word: String) -> String {
+        var w = accentFoldedSpanish(word)
+        for suffix in ["ando", "iendo", "ados", "adas", "ado", "ada",
+                       "aron", "aban", "amos", "ais", "an", "en", "as",
+                       "es", "o", "a", "e", "s"]
+        where w.hasSuffix(suffix) {
+            if w.count - suffix.count >= 3 {
+                w = String(w.dropLast(suffix.count))
+                break
+            }
+        }
+        return w
+    }
+
+    /// هيكل صوتي إسباني تقريبي: h صامتة، b/v واحد، ll/y واحد،
+    /// c/z/s متقاربة بحسب اللهجة، وñ تبقى مستقلة.
+    static func spanishPhoneticSkeleton(_ word: String) -> String {
+        var w = accentFoldedSpanish(word)
+        w = w.replacingOccurrences(of: "h", with: "")
+            .replacingOccurrences(of: "ll", with: "y")
+            .replacingOccurrences(of: "v", with: "b")
+            .replacingOccurrences(of: "z", with: "s")
+            .replacingOccurrences(of: "ce", with: "se")
+            .replacingOccurrences(of: "ci", with: "si")
+            .replacingOccurrences(of: "qu", with: "k")
+            .replacingOccurrences(of: "gü", with: "gu")
+        guard let first = w.first else { return w }
+        let vowels: Set<Character> = ["a", "e", "i", "o", "u"]
+        var result = String(first)
+        for ch in w.dropFirst() where !vowels.contains(ch) {
+            if result.last != ch { result.append(ch) }
+        }
+        return result
     }
 
     private static let homophones: [[String]] = [

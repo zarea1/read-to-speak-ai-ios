@@ -253,7 +253,21 @@ enum SentenceMeanings {
         for drill in PronunciationContent.drills where drill.promptEN == key {
             return drills[drill.id]
         }
-        for level in CEFRLevel.allCases {
+        for unit in Content.spanishUnits {
+            if let index = unit.sentences.firstIndex(of: key) {
+                return unit.sentenceMeaning(at: index)
+            }
+            if let index = unit.conversationQuestions.firstIndex(of: key) {
+                return unit.questionMeaning(at: index)
+            }
+            if let line = unit.sceneLines.first(where: { $0.text == key }) {
+                return line.meaningAR
+            }
+        }
+        for drill in PronunciationContent.spanishDrills where drill.promptEN == key {
+            return drill.meaningAR
+        }
+        for level in CEFRLevel.englishLevels {
             let passage = CurriculumCatalog.levelSyllabus(level).test.passageEN
             let sentences = LearningUnit(
                 id: "", level: level, order: 0, titleEN: "", titleAR: "",
