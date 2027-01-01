@@ -5,32 +5,49 @@ import UniformTypeIdentifiers
 @MainActor
 final class ProgressStore: ObservableObject {
     @Published var currentLevel: CEFRLevel {
-        didSet { defaults.set(currentLevel.rawValue, forKey: Keys.level); }
+        didSet { defaults.set(currentLevel.rawValue, forKey: Keys.level); save() }
     }
     @Published var units: [String: UnitProgress] = [:] { didSet { save() } }
     @Published var knownWords: Set<String> = [] { didSet { save() } }
     @Published var wordErrors: [String: Int] = [:] { didSet { save() } }
     @Published var drillAttempts: [String: Int] = [:] { didSet { save() } }
     @Published var streakDays: Set<String> = [] { didSet { save() } }
+    @Published var vocabMastery: [String: Int] = [:] { didSet { save() } }
+    @Published var reviewDue: [String: String] = [:] { didSet { save() } }
+    @Published var writingAnswers: [String: String] = [:] { didSet { save() } }
+    @Published var speakAnswers: [String: [String: String]] = [:] { didSet { save() } }
+    @Published var assessments: [String: AssessmentResult] = [:] { didSet { save() } }
+    @Published var recognitionLocale: String {
+        didSet { defaults.set(recognitionLocale, forKey: Keys.recognitionLocale); save() }
+    }
     @Published var importMessage: String? = nil
 
     private let defaults = UserDefaults.standard
     private enum Keys {
         static let level = "rts.currentLevel"
-        static let progress = "rts.progressExport.v1"
+        static let progress = "rts.progressExport.v1"   // نفس مفتاح v1.0 حتى لا يضيع التقدم
+        static let recognitionLocale = "rts.recognitionLocale"
     }
     private var loading = true
+    private var merging = false
 
     init() {
         let savedLevel = UserDefaults.standard.string(forKey: Keys.level)
         currentLevel = CEFRLevel(rawValue: savedLevel ?? "") ?? .a2
+        recognitionLocale = UserDefaults.standard.string(forKey: Keys.recognitionLocale) ?? "en-US"
+        // قراءة متسامحة: تقدم v1.0 القديم يُقرأ كما هو دون فقدان
         if let data = defaults.data(forKey: Keys.progress),
-           let decoded = try? Self.decoder.decode(ProgressExport.self, from: data) {
+           let decoded = try? ProgressExport(flexibleData: data) {
             units = decoded.units
             knownWords = Set(decoded.knownWords)
             wordErrors = decoded.wordErrors
             drillAttempts = decoded.drillAttempts
             streakDays = Set(decoded.streakDays)
+            vocabMastery = decoded.vocabMastery
+            reviewDue = decoded.reviewDue
+            writingAnswers = decoded.writingAnswers
+            speakAnswers = decoded.speakAnswers
+            assessments = decoded.assessments
         }
         loading = false
     }
@@ -41,61 +58,104 @@ final class ProgressStore: ObservableObject {
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
         return e
     }
-    private static var decoder: JSONDecoder {
-        let d = JSONDecoder()
-        d.dateDecodingStrategy = .iso8601
-        return d
-    }
 
     private func save() {
-        guard !loading else { return }
+        guard !loading, !merging else { return }
         if let data = try? Self.encoder.encode(exportValue()) {
             defaults.set(data, forKey: Keys.progress)
         }
     }
 
     func exportValue() -> ProgressExport {
-        ProgressExport(currentLevel: currentLevel.rawValue, units: units,
-                       knownWords: Array(knownWords).sorted(), wordErrors: wordErrors,
-                       drillAttempts: drillAttempts, streakDays: Array(streakDays).sorted())
+        var value = ProgressExport(
+            currentLevel: currentLevel.rawValue, units: units,
+            knownWords: Array(knownWords).sorted(), wordErrors: wordErrors,
+            drillAttempts: drillAttempts, streakDays: Array(streakDays).sorted())
+        value.vocabMastery = vocabMastery
+        value.reviewDue = reviewDue
+        value.writingAnswers = writingAnswers
+        value.speakAnswers = speakAnswers
+        value.assessments = assessments
+        value.recognitionLocale = recognitionLocale
+        value.voiceLocale = UserDefaults.standard.string(forKey: "rts.voiceLocale") ?? "en-US"
+        value.totalUnits = Content.units.count
+        return value
     }
 
     func exportData() -> Data {
         (try? Self.encoder.encode(exportValue())) ?? Data()
     }
 
-    /// استيراد مزامنة يدوية من الموقع أو من نسخة سابقة: دمج لا يمسح الأفضل
+    /// استيراد مزامنة يدوية من الموقع أو نسخة سابقة (v1 أو v2):
+    /// دمج لا يمسح الأفضل، ولا يخفّض المستوى، ويقبل صيغ الموقع المختلفة.
     func importData(_ data: Data) {
+        let incoming: ProgressExport
         do {
-            let incoming = try Self.decoder.decode(ProgressExport.self, from: data)
-            guard incoming.app == "ReadToSpeakAI" else {
-                importMessage = "هذا الملف ليس ملف تقدم Read to Speak AI."
-                return
-            }
-            for (id, progress) in incoming.units {
-                var merged = units[id] ?? UnitProgress()
-                merged.completedSteps = Array(Set(merged.completedSteps + progress.completedSteps)).sorted()
-                merged.bestAccuracy = max(merged.bestAccuracy, progress.bestAccuracy)
-                merged.lastAccuracy = progress.lastAccuracy
-                merged.attempts = max(merged.attempts, progress.attempts)
-                merged.lastStudied = [merged.lastStudied, progress.lastStudied].compactMap { $0 }.max()
-                units[id] = merged
-            }
-            knownWords.formUnion(incoming.knownWords)
-            for (word, count) in incoming.wordErrors {
-                wordErrors[word] = max(wordErrors[word] ?? 0, count)
-            }
-            for (id, count) in incoming.drillAttempts {
-                drillAttempts[id] = max(drillAttempts[id] ?? 0, count)
-            }
-            streakDays.formUnion(incoming.streakDays)
-            if let level = CEFRLevel(rawValue: incoming.currentLevel) {
-                currentLevel = level
-            }
-            importMessage = "تم استيراد التقدم ودمجه بنجاح دون حذف تقدمك الحالي الأفضل."
+            incoming = try ProgressExport(flexibleData: data)
         } catch {
-            importMessage = "تعذّرت قراءة ملف التقدم. تأكد أنه ملف JSON صدّرته من التطبيق أو الموقع بنفس الصيغة."
+            importMessage = "تعذّرت قراءة ملف التقدم. تأكد أنه ملف JSON صدّرته من التطبيق أو الموقع. لم يتغيّر تقدمك الحالي."
+            return
         }
+        let looksLikeOurs = incoming.app == "ReadToSpeakAI"
+            || !incoming.units.isEmpty || !incoming.knownWords.isEmpty
+        guard looksLikeOurs else {
+            importMessage = "هذا الملف لا يبدو ملف تقدم Read to Speak AI (لا وحدات ولا كلمات فيه). لم يتغيّر تقدمك."
+            return
+        }
+        merging = true
+        for (id, progress) in incoming.units {
+            var merged = units[id] ?? UnitProgress()
+            merged.completedSteps = Array(Set(merged.completedSteps + progress.completedSteps)).sorted()
+            merged.bestAccuracy = max(merged.bestAccuracy, progress.bestAccuracy)
+            merged.bestFluency = max(merged.bestFluency, progress.bestFluency)
+            // آخر نتيجة من الأحدث زمنيًا لا من الملف الوارد دائمًا
+            if let incomingDate = progress.lastStudied,
+               merged.lastStudied == nil || incomingDate > (merged.lastStudied ?? .distantPast) {
+                merged.lastAccuracy = progress.lastAccuracy
+            }
+            merged.attempts = max(merged.attempts, progress.attempts)
+            merged.lastStudied = [merged.lastStudied, progress.lastStudied].compactMap { $0 }.max()
+            units[id] = merged
+        }
+        knownWords.formUnion(incoming.knownWords)
+        for (word, count) in incoming.wordErrors {
+            wordErrors[word] = max(wordErrors[word] ?? 0, count)
+        }
+        for (id, count) in incoming.drillAttempts {
+            drillAttempts[id] = max(drillAttempts[id] ?? 0, count)
+        }
+        streakDays.formUnion(incoming.streakDays)
+        for (word, count) in incoming.vocabMastery {
+            vocabMastery[word] = max(vocabMastery[word] ?? 0, count)
+        }
+        for (word, due) in incoming.reviewDue where reviewDue[word] == nil {
+            reviewDue[word] = due
+        }
+        for (id, text) in incoming.writingAnswers where (writingAnswers[id] ?? "").isEmpty {
+            writingAnswers[id] = text
+        }
+        for (id, answers) in incoming.speakAnswers {
+            var merged = speakAnswers[id] ?? [:]
+            for (question, answer) in answers where (merged[question] ?? "").isEmpty {
+                merged[question] = answer
+            }
+            speakAnswers[id] = merged
+        }
+        for (level, result) in incoming.assessments {
+            if let existing = assessments[level] {
+                if result.date > existing.date { assessments[level] = result }
+            } else {
+                assessments[level] = result
+            }
+        }
+        // لا نخفّض مستوى المتعلم بسبب ملف أقدم من الموقع
+        if let level = CEFRLevel(rawValue: incoming.currentLevel),
+           level.index > currentLevel.index {
+            currentLevel = level
+        }
+        merging = false
+        save()
+        importMessage = "تم استيراد التقدم ودمجه بنجاح (صيغة v\(incoming.version)) دون حذف نتيجتك الأفضل أو تخفيض مستواك."
     }
 
     // MARK: عمليات التعلم
@@ -120,16 +180,55 @@ final class ProgressStore: ObservableObject {
         p.attempts += 1
         p.lastAccuracy = analysis.accuracy
         p.bestAccuracy = max(p.bestAccuracy, analysis.accuracy)
+        p.bestFluency = max(p.bestFluency, analysis.fluency)
         p.lastStudied = Date()
         units[unit.id] = p
-        for word in analysis.missingWords {
-            wordErrors[word, default: 0] += 1
+        // كل كلمة مشكلة تُحسب مرة واحدة في المحاولة حتى لا تتضخم بالتكرار
+        let problems = Set(analysis.missingWords.map { $0.lowercased() }
+            + analysis.substitutions.map { $0.target.lowercased() })
+        for word in problems { wordErrors[word, default: 0] += 1 }
+        // مراجعة متباعدة لمفردات الوحدة: الصحيحة تتقدم، والخاطئة تعود غدًا
+        let correctWords = Set(analysis.wordResults.filter { $0.matched }
+            .map { $0.word.lowercased() })
+        for item in unit.vocabulary {
+            let key = item.word.lowercased()
+            if problems.contains(key) {
+                scheduleReview(word: item.word, afterDays: 1)
+            } else if correctWords.contains(key) || analysis.accuracy >= 0.85 {
+                advanceMastery(word: item.word)
+            }
         }
         markToday()
     }
 
     func toggleKnown(word: String) {
-        if knownWords.contains(word) { knownWords.remove(word) } else { knownWords.insert(word) }
+        if knownWords.contains(word) {
+            knownWords.remove(word)
+        } else {
+            knownWords.insert(word)
+            advanceMastery(word: word)
+        }
+    }
+
+    /// إتقان الكلمة يُبنى بالاستخدام المتكرر: فترات ١، ٣، ٧، ١٤، ٣٠ يومًا.
+    func advanceMastery(word: String) {
+        let count = min(5, (vocabMastery[word] ?? 0) + 1)
+        vocabMastery[word] = count
+        let intervals = [1, 3, 7, 14, 30]
+        scheduleReview(word: word, afterDays: intervals[count - 1])
+        if count >= 3 { knownWords.insert(word) }
+    }
+
+    private func scheduleReview(word: String, afterDays days: Int) {
+        let date = Calendar.current.date(byAdding: .day, value: days, to: Date()) ?? Date()
+        reviewDue[word] = Self.dayString(date)
+    }
+
+    /// كلمات حان موعد مراجعتها اليوم أو فات.
+    var dueReviewWords: [String] {
+        let today = Self.dayString(Date())
+        return reviewDue.filter { $0.value <= today }
+            .sorted { $0.value < $1.value }.map { $0.key }
     }
 
     func recordDrill(_ drill: PronunciationDrill) {
@@ -137,17 +236,45 @@ final class ProgressStore: ObservableObject {
         markToday()
     }
 
+    func recordAssessment(level: CEFRLevel, result: AssessmentResult) {
+        assessments[level.rawValue] = result
+        markToday()
+    }
+
+    func writingAnswer(for unit: LearningUnit) -> String { writingAnswers[unit.id] ?? "" }
+    func setWritingAnswer(_ text: String, for unit: LearningUnit) {
+        writingAnswers[unit.id] = text
+    }
+    func speakAnswer(for unit: LearningUnit, question: String) -> String {
+        speakAnswers[unit.id]?[question] ?? ""
+    }
+    func setSpeakAnswer(_ text: String, for unit: LearningUnit, question: String) {
+        var answers = speakAnswers[unit.id] ?? [:]
+        answers[question] = text
+        speakAnswers[unit.id] = answers
+    }
+
     private func markToday() {
+        streakDays.insert(Self.dayString(Date()))
+    }
+
+    static func dayString(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
-        streakDays.insert(formatter.string(from: Date()))
+        return formatter.string(from: date)
     }
 
     // MARK: مؤشرات
 
-    var completedUnitsCount: Int { units.values.filter { $0.isComplete }.count }
+    var totalUnits: Int { Content.units.count }
+    var completedUnitsCount: Int {
+        Content.units.filter { progress(for: $0).isComplete }.count
+    }
+    var masteredUnitsCount: Int {
+        Content.units.filter { progress(for: $0).isMastered }.count
+    }
     var totalAttempts: Int { units.values.reduce(0) { $0 + $1.attempts } }
     var averageBestAccuracy: Double {
         let values = units.values.filter { $0.attempts > 0 }.map { $0.bestAccuracy }
@@ -158,19 +285,31 @@ final class ProgressStore: ObservableObject {
         wordErrors.sorted { $0.value > $1.value }.prefix(12).map { (word: $0.key, count: $0.value) }
     }
     var nextUnit: LearningUnit {
-        let levelUnits = Content.units(for: currentLevel)
-        if let unfinished = levelUnits.first(where: { !progress(for: $0).isComplete }) {
+        let ordered = CEFRLevel.allCases
+            .filter { $0.index >= currentLevel.index }
+            .flatMap { Content.units(for: $0) }
+        if let unfinished = ordered.first(where: { !progress(for: $0).isComplete }) {
             return unfinished
         }
-        return Content.units.first(where: { !progress(for: $0).isComplete }) ?? Content.units[0]
+        return Content.units.last ?? Content.units[0]
     }
     func levelFraction(_ level: CEFRLevel) -> Double {
         let list = Content.units(for: level)
         guard !list.isEmpty else { return 0 }
         let done = list.reduce(0.0) { sum, unit in
-            sum + Double(progress(for: unit).completedSteps.count) / 6.0
+            sum + Double(Set(progress(for: unit).completedSteps).count) / 6.0
         }
         return done / Double(list.count)
+    }
+    /// جاهزية الانتقال: ٨٠٪ من وحدات المستوى مكتملة ومتوسط أفضل دقة ٨٠٪+.
+    func readyForNextLevel(_ level: CEFRLevel) -> Bool {
+        let list = Content.units(for: level)
+        guard !list.isEmpty else { return false }
+        let complete = list.filter { progress(for: $0).isComplete }.count
+        let accuracies = list.map { progress(for: $0).bestAccuracy }.filter { $0 > 0 }
+        let average = accuracies.isEmpty ? 0
+            : accuracies.reduce(0, +) / Double(accuracies.count)
+        return Double(complete) / Double(list.count) >= 0.8 && average >= 0.8
     }
 }
 

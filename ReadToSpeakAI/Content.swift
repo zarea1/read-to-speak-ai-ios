@@ -1,8 +1,9 @@
 import Foundation
 
-// محتوى أصلي مكتوب لهذا التطبيق: 7 مستويات × 6 وحدات = 42 وحدة.
+// محتوى أصلي مكتوب لهذا التطبيق: 7 مستويات × 12 وحدة = 84 وحدة
+// (42 أساسية هنا + 42 توسعة في ContentExpansion.swift).
 enum Content {
-    static let units: [LearningUnit] = [
+    static let coreUnits: [LearningUnit] = [
         LearningUnit(id: "a2-1", level: .a2, order: 1, titleEN: "A Calm Morning", titleAR: "صباح هادئ", textEN: "I wake up at six every day. First, I drink a glass of water and open the window. Then I make a simple breakfast with eggs and bread. Before work, I read one page in English and say the new words out loud. This small habit helps me start the day with energy.", translationAR: "أستيقظ في السادسة كل يوم. أولًا أشرب كوب ماء وأفتح النافذة، ثم أُعدّ فطورًا بسيطًا من البيض والخبز. قبل العمل أقرأ صفحة واحدة بالإنجليزية وأقول الكلمات الجديدة بصوت عالٍ. هذه العادة الصغيرة تساعدني على بدء اليوم بنشاط.", vocabulary: [VocabItem(word: "wake up", meaningAR: "يستيقظ", phrase: "wake up early"), VocabItem(word: "habit", meaningAR: "عادة", phrase: "a small habit"), VocabItem(word: "out loud", meaningAR: "بصوت عالٍ", phrase: "read out loud"), VocabItem(word: "energy", meaningAR: "طاقة", phrase: "start with energy"), VocabItem(word: "simple", meaningAR: "بسيط", phrase: "a simple breakfast")], conversationQuestions: ["What time do you usually wake up?", "What is your first habit in the morning?", "What do you eat for breakfast?"], reviewPromptAR: "لخّص روتينك الصباحي في ثلاث جمل، واستخدم wake up و habit و out loud."),
         LearningUnit(id: "a2-2", level: .a2, order: 2, titleEN: "At the Market", titleAR: "في السوق", textEN: "On Friday, Sara goes to the market near her house. She buys fresh tomatoes, oranges, and cheese. The seller is friendly and gives her a good price. Sara always writes a list before she leaves home, so she does not forget anything. She pays in cash and walks home slowly.", translationAR: "يوم الجمعة تذهب سارة إلى السوق القريب من بيتها. تشتري طماطم وبرتقالًا وجبنًا طازجًا. البائع ودود ويعطيها سعرًا جيدًا. تكتب سارة دائمًا قائمة قبل مغادرة البيت حتى لا تنسى شيئًا. تدفع نقدًا وتمشي إلى البيت بهدوء.", vocabulary: [VocabItem(word: "fresh", meaningAR: "طازج", phrase: "fresh vegetables"), VocabItem(word: "seller", meaningAR: "بائع", phrase: "a friendly seller"), VocabItem(word: "list", meaningAR: "قائمة", phrase: "write a list"), VocabItem(word: "forget", meaningAR: "ينسى", phrase: "do not forget"), VocabItem(word: "in cash", meaningAR: "نقدًا", phrase: "pay in cash")], conversationQuestions: ["Where do you buy your food?", "Do you write a list before shopping?", "What fruit do you buy every week?"], reviewPromptAR: "تخيّل أنك في السوق واطلب ثلاثة أشياء بأدب، ثم اسأل عن السعر."),
         LearningUnit(id: "a2-3", level: .a2, order: 3, titleEN: "My Neighbourhood", titleAR: "حيّي", textEN: "My neighbourhood is quiet and clean. There is a small park, a bakery, and a pharmacy on my street. Children play in the park after school, and old people sit under the trees. I know many of my neighbours, and we help each other when someone needs help.", translationAR: "حيّي هادئ ونظيف. توجد حديقة صغيرة ومخبز وصيدلية في شارعي. يلعب الأطفال في الحديقة بعد المدرسة، ويجلس كبار السن تحت الأشجار. أعرف كثيرًا من جيراني، ونساعد بعضنا بعضًا عندما يحتاج أحدهم إلى مساعدة.", vocabulary: [VocabItem(word: "neighbourhood", meaningAR: "حيّ", phrase: "a quiet neighbourhood"), VocabItem(word: "bakery", meaningAR: "مخبز", phrase: "a small bakery"), VocabItem(word: "pharmacy", meaningAR: "صيدلية", phrase: "near the pharmacy"), VocabItem(word: "neighbour", meaningAR: "جار", phrase: "help a neighbour"), VocabItem(word: "each other", meaningAR: "بعضنا بعضًا", phrase: "help each other")], conversationQuestions: ["What is near your house?", "Is your neighbourhood quiet or busy?", "Do you know your neighbours?"], reviewPromptAR: "صِف حيّك في أربع جمل: ماذا يوجد فيه؟ ومن يسكن قربك؟"),
@@ -47,7 +48,13 @@ enum Content {
         LearningUnit(id: "c2-6", level: .c2, order: 6, titleEN: "The Future of Work, Reconsidered", titleAR: "إعادة النظر في مستقبل العمل", textEN: "Predictions about work oscillate between utopian leisure and mass obsolescence, yet history suggests a messier pattern of tasks recombining around new tools. The decisive question is not whether jobs vanish, but who captures the productivity gains and whether institutions redistribute time, income, and dignity accordingly.", translationAR: "تتأرجح التنبؤات عن العمل بين فراغ يوتوبي وتقادم جماعي، لكن التاريخ يقترح نمطًا أكثر فوضوية: مهام يعاد تركيبها حول أدوات جديدة. السؤال الحاسم ليس هل تختفي الوظائف، بل من يستحوذ على مكاسب الإنتاجية وهل تعيد المؤسسات توزيع الوقت والدخل والكرامة تبعًا لذلك.", vocabulary: [VocabItem(word: "oscillate", meaningAR: "يتأرجح", phrase: "predictions oscillate"), VocabItem(word: "utopian", meaningAR: "يوتوبي", phrase: "utopian leisure"), VocabItem(word: "obsolescence", meaningAR: "تقادم", phrase: "mass obsolescence"), VocabItem(word: "recombine", meaningAR: "يعيد التركيب", phrase: "tasks recombining"), VocabItem(word: "redistribute", meaningAR: "يعيد التوزيع", phrase: "redistribute time and income")], conversationQuestions: ["Will AI create or destroy more jobs?", "Who should benefit from productivity gains?", "What would you do with a four-day week?"], reviewPromptAR: "قدّم رؤية متوازنة لمستقبل العمل مدعومة بثلاث حجج."),
     ]
 
-    static func units(for level: CEFRLevel) -> [LearningUnit] { units.filter { $0.level == level } }
+    /// كل الوحدات مرتبة بالمستوى ثم الترتيب: 84 وحدة (12 لكل مستوى).
+    static let units: [LearningUnit] = (coreUnits + ContentExpansion.units)
+        .sorted { ($0.level.index, $0.order) < ($1.level.index, $1.order) }
+
+    static func units(for level: CEFRLevel) -> [LearningUnit] {
+        units.filter { $0.level == level }.sorted { $0.order < $1.order }
+    }
     static func unit(id: String) -> LearningUnit? { units.first { $0.id == id } }
 }
 
@@ -69,6 +76,13 @@ enum PronunciationContent {
         PronunciationDrill(id: "in1", kind: .intonation, titleAR: "سؤال نعم/لا", promptEN: "Are you ready to speak?", tipAR: "ارفع صوتك في نهاية سؤال نعم/لا."),
         PronunciationDrill(id: "in2", kind: .intonation, titleAR: "سؤال معلومة", promptEN: "Where did you learn English?", tipAR: "اخفض صوتك تدريجيًا في نهاية أسئلة Where/What/Why."),
         PronunciationDrill(id: "in3", kind: .intonation, titleAR: "قائمة واختيار", promptEN: "Would you like tea, coffee, or juice?", tipAR: "ارفع الصوت مع كل عنصر، واخفضه مع العنصر الأخير."),
+        PronunciationDrill(id: "mp6", kind: .minimalPairs, titleAR: "walk / work", promptEN: "I walk to work every morning.", tipAR: "walk بصوت /ɔː/ طويل، وwork بصوت /ɜː/ من وسط الفم."),
+        PronunciationDrill(id: "mp7", kind: .minimalPairs, titleAR: "full / fool", promptEN: "The fool ate until he was full.", tipAR: "full قصيرة مرتخية، وfool طويلة بشفتين مستديرتين."),
+        PronunciationDrill(id: "mp8", kind: .minimalPairs, titleAR: "three / tree", promptEN: "There are three trees by the river.", tipAR: "three بطرف اللسان بين الأسنان، وtree بلا إخراج لسان."),
+        PronunciationDrill(id: "st4", kind: .stress, titleAR: "نبر الأسماء المركبة", promptEN: "The BLACKbird sat on the black BIRD house.", tipAR: "الاسم المركب نبره على الجزء الأول: BLACKbird."),
+        PronunciationDrill(id: "cs4", kind: .connectedSpeech, titleAR: "ربط الحروف المتحركة", promptEN: "Go on and try again.", tipAR: "صوت /w/ خفيف يربط go بـ on، و/y/ يربط try بـ again."),
+        PronunciationDrill(id: "cs5", kind: .connectedSpeech, titleAR: "حذف t في الوسط", promptEN: "I want twenty bottles of water.", tipAR: "في اللهجة الأمريكية تخف t في twenty وwater حتى تصير قريبة من d."),
+        PronunciationDrill(id: "in5", kind: .intonation, titleAR: "الاعتذار واللطف", promptEN: "I am so sorry, could you repeat that please?", tipAR: "صوت ناعم صاعد قليلًا في الطلب المهذب يبدو ألطف."),
         PronunciationDrill(id: "in4", kind: .intonation, titleAR: "مفاجأة واهتمام", promptEN: "Really? That is wonderful news!", tipAR: "مدّ الصوت وارفعه لإظهار المفاجأة الصادقة.")
     ]
 }

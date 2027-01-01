@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - النطق
 
@@ -8,21 +9,34 @@ struct PronunciationView: View {
     @StateObject private var recorder = RecorderService()
     @State private var selectedKind: DrillKind = .minimalPairs
     @State private var analysis: SpeechAnalysis? = nil
-    @State private var analyzingDrillID: String? = nil
+    @State private var recordingDrillID: String? = nil
+    @State private var analyzedDrillID: String? = nil
+    @State private var isAnalyzing = false
+    @State private var partialText = ""
     @State private var analysisError: String? = nil
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("درّب أذنك ولسانك: أزواج صغرى، نبر، كلام متصل، وتنغيم. استمع، كرّر، سجّل، وقارن.")
+                    Text("درّب أذنك ولسانك: أزواج صغرى، نبر، كلام متصل، وتنغيم (\(PronunciationContent.drills.count) تمرينًا). استمع، كرّر، سجّل، وقارن.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
                     kindPicker
                     ForEach(PronunciationContent.drills.filter { $0.kind == selectedKind }) { drill in
                         drillCard(drill)
                     }
                     if let analysisError {
-                        Text(analysisError).font(.subheadline).foregroundStyle(Theme.danger)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(analysisError).font(.subheadline).foregroundStyle(Theme.danger)
+                            Button {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            } label: {
+                                Label("فتح إعدادات التطبيق", systemImage: "gearshape.fill")
+                                    .font(.caption.bold()).foregroundStyle(Theme.navy)
+                            }
+                        }
                     }
                     repeatedErrorsCard
                 }
@@ -45,11 +59,11 @@ struct PronunciationView: View {
                     Button { selectedKind = kind } label: {
                         Label(kind.rawValue, systemImage: kind.symbol)
                             .font(.subheadline.bold())
-                            .padding(.horizontal, 13).padding(.vertical, 9)
+                            .padding(.horizontal, 12).padding(.vertical, 8)
                             .foregroundStyle(selectedKind == kind ? .white : Theme.navy)
                             .background(selectedKind == kind ? Theme.navy : Theme.card)
                             .clipShape(Capsule())
-                            .overlay(Capsule().stroke(Theme.gold.opacity(0.45), lineWidth: 1))
+                            .overlay(Capsule().stroke(Theme.line.opacity(0.45), lineWidth: 1))
                     }
                 }
             }
@@ -57,13 +71,15 @@ struct PronunciationView: View {
     }
 
     private func drillCard(_ drill: PronunciationDrill) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 10) {
+        let isThisRecording = recorder.isRecording && recordingDrillID == drill.id
+        let busyElsewhere = (recorder.isRecording && recordingDrillID != drill.id) || isAnalyzing
+        return Card {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text(drill.titleAR).font(.headline).foregroundStyle(Theme.navy)
                     Spacer()
                     if let count = store.drillAttempts[drill.id], count > 0 {
-                        Text("تدرّبت \(count) مرة").font(.caption).foregroundStyle(Theme.turquoise)
+                        Text("تدرّبت \(count) مرة").font(.caption).foregroundStyle(Theme.navy)
                     }
                 }
                 EnglishText(text: drill.promptEN, font: .body.weight(.semibold))
@@ -72,49 +88,117 @@ struct PronunciationView: View {
                     SecondaryButton(title: "بطيء", symbol: "tortoise.fill") { speech.speakSlowly(drill.promptEN) }
                     SecondaryButton(title: "طبيعي", symbol: "speaker.wave.2.fill") { speech.speakNaturally(drill.promptEN) }
                 }
+                if isThisRecording {
+                    HStack(spacing: 8) {
+                        Circle().fill(Theme.danger).frame(width: 10, height: 10)
+                        Text(recorder.state.titleAR).font(.caption.bold()).foregroundStyle(Theme.navy)
+                        Spacer()
+                        Text(RecorderService.formatTime(recorder.duration))
+                            .font(.subheadline.monospacedDigit())
+                            .environment(\.layoutDirection, .leftToRight)
+                    }
+                    LevelMeterView(level: recorder.level, waveform: recorder.waveform)
+                }
                 HStack(spacing: 8) {
-                    if recorder.isRecording && analyzingDrillID == drill.id {
+                    if isThisRecording {
+                        if recorder.state == .recording {
+                            PrimaryButton(title: "إيقاف مؤقت", symbol: "pause.circle.fill") {
+                                recorder.pauseRecording()
+                            }
+                        } else {
+                            PrimaryButton(title: "استئناف", symbol: "play.circle.fill") {
+                                recorder.resumeRecording()
+                            }
+                        }
                         PrimaryButton(title: "إيقاف وتحليل", symbol: "stop.circle.fill") {
-                            let url = recorder.stopRecording()
-                            if let url { Task { await analyze(url: url, drill: drill) } }
+                            if let url = recorder.stopRecording() {
+                                Task { await analyze(url: url, drill: drill) }
+                            }
                         }
                     } else {
-                        PrimaryButton(title: "سجّل نطقك", symbol: "mic.fill") {
-                            analysis = nil
-                            analysisError = nil
-                            analyzingDrillID = drill.id
-                            Task { await recorder.startRecording() }
-                        }
-                    }
-                    if recorder.recordingURL != nil && !recorder.isRecording {
-                        SecondaryButton(title: recorder.isPlaying ? "إيقاف" : "اسمع صوتك",
-                                        symbol: recorder.isPlaying ? "stop.fill" : "play.fill") {
-                            if recorder.isPlaying { recorder.stopPlayback() } else { recorder.playRecording() }
+                        PrimaryButton(title: "سجّل نطقك", symbol: "mic.fill",
+                                      enabled: !busyElsewhere) {
+                            Task { await beginRecording(drill: drill) }
                         }
                     }
                 }
-                if analyzingDrillID == drill.id, let analysis {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("دقة مطابقة الكلمات: \(Int(analysis.accuracy * 100))٪")
-                            .font(.subheadline.bold()).foregroundStyle(Theme.success)
-                        FlowWords(results: analysis.wordResults)
-                        EnglishText(text: "Heard: \(analysis.transcript)",
-                                    font: .caption, color: Theme.muted)
+                if isThisRecording {
+                    SecondaryButton(title: "إلغاء التسجيل", symbol: "trash") {
+                        recorder.cancelRecording()
+                        recordingDrillID = nil
                     }
+                }
+                if recorder.recordingURL != nil && !recorder.isRecording
+                    && analyzedDrillID == drill.id {
+                    HStack(spacing: 8) {
+                        SecondaryButton(title: recorder.state == .playing ? "إيقاف مؤقت" : "اسمع صوتك",
+                                        symbol: recorder.state == .playing ? "pause.fill" : "play.fill") {
+                            if recorder.state == .playing { recorder.pausePlayback() }
+                            else { recorder.playRecording() }
+                        }
+                        SecondaryButton(title: "إعادة التحليل", symbol: "arrow.clockwise") {
+                            if let url = recorder.recordingURL {
+                                Task { await analyze(url: url, drill: drill) }
+                            }
+                        }
+                    }
+                }
+                if isAnalyzing && analyzedDrillID == drill.id {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("جارٍ تحويل صوتك إلى نص…").font(.subheadline)
+                    }
+                    if !partialText.isEmpty {
+                        EnglishText(text: partialText, font: .caption, color: Theme.muted)
+                    }
+                }
+                if analyzedDrillID == drill.id, let analysis {
+                    AnalysisView(analysis: analysis)
                 }
             }
         }
     }
 
+    private func beginRecording(drill: PronunciationDrill) async {
+        speech.stop()
+        analysis = nil
+        analysisError = nil
+        partialText = ""
+        // الأذونات بالترتيب قبل التسجيل: ميكروفون ثم تعرف على الكلام
+        let mic = await Permissions.requestMicrophone()
+        guard mic == .granted else {
+            analysisError = Permissions.microphoneDeniedAR
+            return
+        }
+        if await Transcriber.requestAuthorization() != .granted {
+            analysisError = Permissions.speechDeniedAR
+        }
+        recordingDrillID = drill.id
+        analyzedDrillID = drill.id
+        await recorder.startRecording()
+        if recorder.state == .failed("") || recorder.errorMessage != nil {
+            recordingDrillID = nil
+        }
+    }
+
     private func analyze(url: URL, drill: PronunciationDrill) async {
+        isAnalyzing = true
+        analysisError = nil
+        partialText = ""
         do {
-            let transcript = try await Transcriber.transcribe(url: url)
-            analysis = ReadingAnalyzer.analyze(target: drill.promptEN, transcript: transcript,
+            let outcome = try await Transcriber.transcribe(
+                url: url, targetText: drill.promptEN,
+                localeIdentifier: store.recognitionLocale,
+                onPartial: { text in partialText = text })
+            analysis = ReadingAnalyzer.analyze(target: drill.promptEN, outcome: outcome,
                                                duration: recorder.duration)
             store.recordDrill(drill)
         } catch {
-            analysisError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            analysisError = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
         }
+        isAnalyzing = false
+        recordingDrillID = nil
     }
 
     private var repeatedErrorsCard: some View {
@@ -153,6 +237,7 @@ struct ConversationView: View {
     @State private var draft = ""
     @State private var isSending = false
     @State private var isTranscribing = false
+    @State private var partialText = ""
     @State private var voiceError: String? = nil
 
     private var usesServer: Bool {
@@ -176,8 +261,66 @@ struct ConversationView: View {
                                     Text("جارٍ تجهيز الرد والتصحيح…").font(.subheadline)
                                 }
                             }
+                            if recorder.isRecording {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack(spacing: 8) {
+                                        Circle().fill(Theme.danger).frame(width: 10, height: 10)
+                                        Text(recorder.state.titleAR)
+                                            .font(.caption.bold()).foregroundStyle(Theme.navy)
+                                        Spacer()
+                                        Text(RecorderService.formatTime(recorder.duration))
+                                            .font(.subheadline.monospacedDigit())
+                                            .environment(\.layoutDirection, .leftToRight)
+                                    }
+                                    LevelMeterView(level: recorder.level, waveform: recorder.waveform)
+                                    HStack(spacing: 8) {
+                                        if recorder.state == .recording {
+                                            SecondaryButton(title: "إيقاف مؤقت", symbol: "pause.fill") {
+                                                recorder.pauseRecording()
+                                            }
+                                        } else {
+                                            SecondaryButton(title: "استئناف", symbol: "play.fill") {
+                                                recorder.resumeRecording()
+                                            }
+                                        }
+                                        SecondaryButton(title: "إلغاء", symbol: "trash") {
+                                            recorder.cancelRecording()
+                                        }
+                                    }
+                                }
+                                .padding(12)
+                                .background(Theme.card)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            }
+                            if isTranscribing {
+                                HStack(spacing: 8) {
+                                    ProgressView()
+                                    Text("جارٍ تحويل صوتك إلى نص…").font(.subheadline)
+                                }
+                                if !partialText.isEmpty {
+                                    EnglishText(text: partialText, font: .caption, color: Theme.muted)
+                                }
+                            }
                             if let voiceError {
-                                Text(voiceError).font(.caption).foregroundStyle(Theme.danger)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(voiceError).font(.caption).foregroundStyle(Theme.danger)
+                                    HStack(spacing: 12) {
+                                        if recorder.recordingURL != nil && !recorder.isRecording {
+                                            Button("إعادة تحويل التسجيل") {
+                                                if let url = recorder.recordingURL {
+                                                    Task { await transcribeVoice(url: url) }
+                                                }
+                                            }
+                                            .font(.caption.bold()).foregroundStyle(Theme.navy)
+                                        }
+                                        Button("فتح إعدادات التطبيق") {
+                                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                                UIApplication.shared.open(url)
+                                            }
+                                        }
+                                        .font(.caption.bold()).foregroundStyle(Theme.navy)
+                                    }
+                                }
                             }
                         }
                         .padding(16)
@@ -214,20 +357,22 @@ struct ConversationView: View {
                 .font(.caption)
             Spacer()
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .foregroundStyle(Theme.navy)
-        .background(Theme.goldSoft.opacity(0.55))
+        .background(Theme.surfaceMuted.opacity(0.55))
     }
 
     private var starterCard: some View {
         Card {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 Text("ابدأ المحادثة بالإنجليزية").font(.headline).foregroundStyle(Theme.navy)
+                PhotoView(name: "ConversationPhoto",
+                          accessibilityLabel: "زميلان يتحاوران بالإنجليزية حول طاولة في المكتب")
                 Text("اكتب أو سجّل صوتك. ستحصل على رد وسؤال متابعة، وتصحيح عند وجود خطأ شائع. جرّب أحد هذه البدايات:")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 ForEach(starters, id: \.self) { starter in
                     Button { draft = starter } label: {
-                        EnglishText(text: starter, font: .subheadline.weight(.semibold), color: Theme.turquoise)
+                        EnglishText(text: starter, font: .subheadline.weight(.semibold), color: Theme.navy)
                     }
                 }
                 Text("مستواك الحالي: \(store.currentLevel.rawValue) — \(store.currentLevel.titleAR)")
@@ -250,17 +395,17 @@ struct ConversationView: View {
     }
 
     private func messageBubble(_ message: ChatMessage) -> some View {
-        VStack(alignment: message.role == .user ? .trailing : .leading, spacing: 6) {
+        VStack(alignment: message.role == .user ? .trailing : .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 if message.role == .assistant {
-                    Image(systemName: message.isLocalFallback ? "iphone" : "sparkles")
-                        .foregroundStyle(Theme.gold)
+                    Image(systemName: message.isLocalFallback ? "iphone" : "text.bubble")
+                        .foregroundStyle(Theme.muted)
                 }
                 EnglishText(text: message.text, font: .body,
                             color: message.role == .user ? .white : Theme.ink)
                 if message.role == .assistant {
                     Button { speech.speakNaturally(message.text) } label: {
-                        Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.turquoise)
+                        Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.navy)
                     }
                 }
             }
@@ -275,40 +420,40 @@ struct ConversationView: View {
                     .font(.caption2).foregroundStyle(Theme.muted)
             }
         }
-        .padding(13)
+        .padding(12)
         .frame(maxWidth: .infinity,
                alignment: message.role == .user ? .trailing : .leading)
         .background(message.role == .user ? Theme.navy : Theme.card)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .stroke(Theme.gold.opacity(0.3), lineWidth: 1))
+            .stroke(Theme.line.opacity(0.3), lineWidth: 1))
     }
 
     private var inputBar: some View {
         HStack(alignment: .bottom, spacing: 8) {
             Button {
                 if recorder.isRecording {
-                    let url = recorder.stopRecording()
-                    if let url { Task { await transcribeVoice(url: url) } }
+                    if let url = recorder.stopRecording() {
+                        Task { await transcribeVoice(url: url) }
+                    }
                 } else {
-                    voiceError = nil
-                    Task { await recorder.startRecording() }
+                    Task { await beginVoiceRecording() }
                 }
             } label: {
                 Image(systemName: recorder.isRecording ? "stop.circle.fill" : "mic.circle.fill")
-                    .font(.system(size: 34))
-                    .foregroundStyle(recorder.isRecording ? Theme.danger : Theme.turquoise)
+                    .font(.largeTitle)
+                    .foregroundStyle(recorder.isRecording ? Theme.danger : Theme.navy)
             }
-            .accessibilityLabel("تسجيل صوتي")
+            .accessibilityLabel(recorder.isRecording ? "إيقاف وتحويل إلى نص" : "تسجيل صوتي")
 
             TextField(isTranscribing ? "جارٍ تحويل صوتك إلى نص…" : "اكتب بالإنجليزية…",
                       text: $draft, axis: .vertical)
                 .lineLimit(1...4)
-                .padding(11)
+                .padding(12)
                 .background(Theme.card)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Theme.gold.opacity(0.4), lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Theme.line.opacity(0.4), lineWidth: 1))
                 .environment(\.layoutDirection, .leftToRight)
 
             Button {
@@ -332,12 +477,40 @@ struct ConversationView: View {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSending
     }
 
+    /// الأذونات بالترتيب قبل التسجيل حتى لا يضيع كلام مسجل بلا تحويل.
+    private func beginVoiceRecording() async {
+        speech.stop()
+        voiceError = nil
+        let mic = await Permissions.requestMicrophone()
+        guard mic == .granted else {
+            voiceError = Permissions.microphoneDeniedAR
+            return
+        }
+        if await Transcriber.requestAuthorization() != .granted {
+            voiceError = Permissions.speechDeniedAR
+        }
+        await recorder.startRecording()
+        if let error = recorder.errorMessage { voiceError = error }
+    }
+
     private func transcribeVoice(url: URL) async {
         isTranscribing = true
+        voiceError = nil
+        partialText = ""
         do {
-            draft = try await Transcriber.transcribe(url: url)
+            let outcome = try await Transcriber.transcribe(
+                url: url, targetText: "",
+                localeIdentifier: store.recognitionLocale,
+                onPartial: { text in partialText = text })
+            // نضيف للنص المكتوب بدل مسحه
+            if draft.trimmingCharacters(in: .whitespaces).isEmpty {
+                draft = outcome.text
+            } else {
+                draft += " " + outcome.text
+            }
         } catch {
-            voiceError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            voiceError = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
         }
         isTranscribing = false
     }

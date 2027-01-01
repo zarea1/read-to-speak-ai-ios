@@ -11,7 +11,7 @@ struct ReadToSpeakAIApp: App {
                 .environmentObject(store)
                 .environmentObject(speech)
                 .environment(\.layoutDirection, .rightToLeft)
-                .tint(Theme.turquoise)
+                .tint(Theme.navy)
         }
     }
 }

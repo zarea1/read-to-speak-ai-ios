@@ -24,11 +24,21 @@ for rel in [
     "project.yml", "README.md", "docs/AI-SERVER.md",
     ".github/workflows/build-unsigned-ipa.yml",
     "ReadToSpeakAI/ReadToSpeakAIApp.swift", "ReadToSpeakAI/Models.swift",
-    "ReadToSpeakAI/Content.swift", "ReadToSpeakAI/Services.swift",
+    "ReadToSpeakAI/Content.swift", "ReadToSpeakAI/ContentExpansion.swift",
+    "ReadToSpeakAI/Curriculum.swift", "ReadToSpeakAI/Services.swift",
+    "ReadToSpeakAI/AudioServices.swift", "ReadToSpeakAI/Transcriber.swift",
+    "ReadToSpeakAI/Analyzer.swift", "ReadToSpeakAI/SyncCoding.swift",
     "ReadToSpeakAI/Store.swift", "ReadToSpeakAI/Theme.swift",
     "ReadToSpeakAI/Views.swift", "ReadToSpeakAI/UnitView.swift",
-    "ReadToSpeakAI/PracticeViews.swift", "ReadToSpeakAI/PrivacyInfo.xcprivacy",
+    "ReadToSpeakAI/PracticeViews.swift", "ReadToSpeakAI/RecordingViews.swift",
+    "ReadToSpeakAI/LevelTestView.swift", "ReadToSpeakAI/PrivacyInfo.xcprivacy",
+    "scripts/test_analyzer.py", "scripts/test_sync.py", "docs/SYNC.md",
+    "CHANGELOG.md",
     "ReadToSpeakAI/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+    "ReadToSpeakAI/Assets.xcassets/HeroReading.imageset/HeroReading.jpg",
+    "ReadToSpeakAI/Assets.xcassets/HeroReading.imageset/Contents.json",
+    "ReadToSpeakAI/Assets.xcassets/ConversationPhoto.imageset/ConversationPhoto.jpg",
+    "ReadToSpeakAI/Assets.xcassets/ConversationPhoto.imageset/Contents.json",
     "ReadToSpeakAI/Assets.xcassets/AppIcon.appiconset/Contents.json",
 ]:
     check((ROOT / rel).exists(), f"exists {rel}")
@@ -36,36 +46,56 @@ for rel in [
 # project.yml: هوية وإصدار وأذونات
 yml = (ROOT / "project.yml").read_text(encoding="utf-8")
 check("com.ahmed.readtospeakai" in yml, "bundle id com.ahmed.readtospeakai")
-check('MARKETING_VERSION: "1.0"' in yml, "marketing version 1.0")
-check('CURRENT_PROJECT_VERSION: "1"' in yml, "build 1")
+check('MARKETING_VERSION: "1.1.0"' in yml, "marketing version 1.1.0")
+check('CURRENT_PROJECT_VERSION: "2"' in yml, "build 2")
 check("NSMicrophoneUsageDescription" in yml, "microphone usage description")
 check("NSSpeechRecognitionUsageDescription" in yml, "speech recognition usage description")
 
 # workflow
 wf = (ROOT / ".github/workflows/build-unsigned-ipa.yml").read_text(encoding="utf-8")
 check("macos-" in wf, "workflow runs on macOS")
-check("ReadToSpeakAI-v1.0-build1-unsigned.ipa" in wf, "IPA name ReadToSpeakAI-v1.0-build1-unsigned.ipa")
+check("ReadToSpeakAI-v1.1.0-build2-unsigned.ipa" in wf, "IPA name ReadToSpeakAI-v1.1.0-build2-unsigned.ipa")
 check("upload-artifact" in wf, "workflow uploads artifact")
 check("CODE_SIGNING_ALLOWED=NO" in wf, "unsigned build")
 
-# المحتوى: 42 وحدة، 6 لكل مستوى، حقول كاملة
+# المحتوى: 84 وحدة، 12 لكل مستوى، حقول كاملة
 content = (ROOT / "ReadToSpeakAI/Content.swift").read_text(encoding="utf-8")
-units = re.findall(r'LearningUnit\(id: "([^"]+)", level: \.(\w+)', content)
-check(len(units) == 42, f"42 units (found {len(units)})")
+expansion = (ROOT / "ReadToSpeakAI/ContentExpansion.swift").read_text(encoding="utf-8")
+all_content = content + expansion
+units = re.findall(r'LearningUnit\(id: "([^"]+)", level: \.(\w+), order: (\d+)', all_content)
+check(len(units) == 84, f"84 units (found {len(units)})")
 from collections import Counter
-counts = Counter(level for _, level in units)
+counts = Counter(level for _, level, _ in units)
 for level in ["a2", "b1", "b1Plus", "b2", "b2Plus", "c1", "c2"]:
-    check(counts.get(level, 0) == 6, f"6 units for {level} (found {counts.get(level, 0)})")
-check(len(set(uid for uid, _ in units)) == 42, "unit ids unique")
-check(content.count("VocabItem(") == 42 * 5, f"5 vocab per unit (found {content.count('VocabItem(')})")
-check(content.count("conversationQuestions:") == 42, "conversation questions per unit")
-check(content.count("reviewPromptAR:") == 42, "review prompt per unit")
-check(content.count("translationAR:") == 42, "Arabic translation per unit")
+    check(counts.get(level, 0) == 12, f"12 units for {level} (found {counts.get(level, 0)})")
+    orders = sorted(int(o) for _, lv, o in units if lv == level)
+    check(orders == list(range(1, 13)), f"orders 1-12 for {level} (found {orders})")
+check(len(set(uid for uid, _, _ in units)) == 84, "unit ids unique")
+# كل وحدة: 5 مفردات على الأقل و3 أسئلة على الأقل وترجمة ومراجعة
+unit_chunks = re.split(r'LearningUnit\(id: "', all_content)[1:]
+thin = []
+for chunk in unit_chunks:
+    uid = chunk.split('"', 1)[0]
+    vocab = chunk.count("VocabItem(")
+    questions = chunk.split("conversationQuestions: [", 1)[1].split("]", 1)[0].count('", "') + 1
+    if vocab < 5 or questions < 3 or "translationAR:" not in chunk or "reviewPromptAR:" not in chunk:
+        thin.append((uid, vocab, questions))
+check(not thin, f"every unit has >=5 vocab, >=3 questions, translation, review (thin: {thin})")
+check(all_content.count("VocabItem(") >= 84 * 5,
+      f"vocab total >= 420 (found {all_content.count('VocabItem(')})")
 drills = re.findall(r'PronunciationDrill\(id: "(\w+)", kind: \.(\w+)', content)
-check(len(drills) >= 12, f"pronunciation drills >= 12 (found {len(drills)})")
+check(len(drills) >= 20, f"pronunciation drills >= 20 (found {len(drills)})")
 kinds = Counter(k for _, k in drills)
 for kind in ["minimalPairs", "stress", "connectedSpeech", "intonation"]:
-    check(kinds.get(kind, 0) >= 3, f"drills for {kind} (found {kinds.get(kind, 0)})")
+    check(kinds.get(kind, 0) >= 4, f"drills for {kind} (found {kinds.get(kind, 0)})")
+
+# طبقة المنهج: 7 مستويات × (can-do/قواعد/نطق/كتابة) + اختبارات انتقال
+curriculum = (ROOT / "ReadToSpeakAI/Curriculum.swift").read_text(encoding="utf-8")
+check(curriculum.count("LevelSyllabus(") >= 7, "7 level syllabi")
+check(curriculum.count("TestQuestion(") == 35, f"35 test questions (found {curriculum.count('TestQuestion(')})")
+for token in ["canDosAR", "grammarAR", "pronunciationAR", "writingAR",
+              "listeningFocusAR", "readingFocusAR", "speakingFocusAR", "masteryAR"]:
+    check(curriculum.count(token) >= 7, f"curriculum {token} per level")
 
 # خطوات الوحدة الست والتبويبات الخمسة
 views = (ROOT / "ReadToSpeakAI/Views.swift").read_text(encoding="utf-8")
@@ -74,11 +104,62 @@ for tab in ["اليوم", "المسار", "النطق", "المحادثة", "ت�
 for step in ["Listen", "Shadow", "Read aloud", "Active Vocabulary", "Speak", "Review"]:
     check(step in views, f"unit step {step}")
 
-# خدمات مطلوبة
-services = (ROOT / "ReadToSpeakAI/Services.swift").read_text(encoding="utf-8")
-for token in ["AVSpeechSynthesizer", "AVAudioRecorder", "SFSpeechRecognizer",
-              "ReadingAnalyzer", "LocalTutorService", "RemoteConversationService"]:
+# خدمات مطلوبة وإصلاحات الصوت/التعرف/المطابقة/المزامنة
+def read(rel):
+    return (ROOT / rel).read_text(encoding="utf-8")
+
+services = read("ReadToSpeakAI/Services.swift")
+for token in ["LocalTutorService", "RemoteConversationService"]:
     check(token in services, f"service {token}")
+audio = read("ReadToSpeakAI/AudioServices.swift")
+for token in ["AVSpeechSynthesizer", "AVAudioRecorder", "spokenAudio",
+              "allowBluetoothA2DP", "interruptionNotification",
+              "routeChangeNotification", "pauseRecording", "resumeRecording",
+              "cancelRecording", "waveform", "averagePower",
+              "requestMicrophone", "notifyOthersOnDeactivation"]:
+    check(token in audio, f"audio fix {token}")
+check(".allowBluetooth]" not in audio and "allowBluetooth)" not in audio,
+      "no HFP bluetooth mic routing")
+transcriber = read("ReadToSpeakAI/Transcriber.swift")
+for token in ["SFSpeechRecognizer", "en-GB", "en-US", "contextualStrings",
+              "shouldReportPartialResults = true", "requiresOnDeviceRecognition",
+              "partialFallback", "timedOut", "taskHint"]:
+    check(token in transcriber, f"transcriber fix {token}")
+analyzer = read("ReadToSpeakAI/Analyzer.swift")
+for token in ["align(", "similarityCost", "contractionMap", "numberToWords",
+              "canonicalSpelling", "homophones", "substitutions", "nearWords",
+              "feedbackAR", "practiceSentences"]:
+    check(token in analyzer, f"analyzer fix {token}")
+sync = read("ReadToSpeakAI/SyncCoding.swift") + read("ReadToSpeakAI/Store.swift")
+for token in ["flexibleData", "completed_steps", "normalizedScore",
+              "vocabMastery", "reviewDue", "assessments", "writingAnswers"]:
+    check(token in sync, f"sync v2 {token}")
+views_all = read("ReadToSpeakAI/Views.swift") + read("ReadToSpeakAI/UnitView.swift")
+check("/ 42" not in views_all and "42 وحدة" not in views_all,
+      "no hardcoded 42-unit counts in views")
+check("1.1.0" in views_all, "about shows 1.1.0")
+
+
+# قواعد التصميم الصارمة: لون أساسي واحد + رمادي، بلا تدرّج/مائل/شارات تسويقية
+ui_files = ["Theme.swift", "Views.swift", "UnitView.swift", "PracticeViews.swift",
+            "RecordingViews.swift", "LevelTestView.swift", "ReadToSpeakAIApp.swift"]
+ui = "".join(read(f"ReadToSpeakAI/{name}") for name in ui_files)
+for banned in ["Gradient", ".italic", "smallCaps", "sparkles", "star.fill",
+               "AI-powered", "Theme.turquoise", "Theme.gold", "navySoft",
+               "Color.purple", "Color.orange", ".shadow("]:
+    check(banned not in ui, f"design: no {banned}")
+check(ui.count("withAnimation") <= 1,
+      f"design: at most one explicit animation (found {ui.count('withAnimation')})")
+check("HeroReading" in ui and "ConversationPhoto" in ui,
+      "design: real photos used (HeroReading + ConversationPhoto)")
+check("هذا التطبيق للبالغين الذين يتعلمون الإنجليزية" in ui,
+      "design: first sentence says what the app does and for whom")
+spacing_values = sorted(set(re.findall(r"spacing: (\d+)", ui)))
+check(set(spacing_values) <= {"0", "2", "4", "8", "12", "16"},
+      f"design: spacing scale 2/4/8/12/16 only (found {spacing_values})")
+padding_values = sorted(set(re.findall(r"\.padding\((?:\.\w+, )?(\d+)\)", ui)))
+check(set(padding_values) <= {"4", "8", "12", "16"},
+      f"design: padding scale 4/8/12/16 only (found {padding_values})")
 
 # لا أسرار
 secret_re = re.compile(
@@ -96,7 +177,9 @@ check(not secret_hits, f"no secrets/API keys (hits: {secret_hits})")
 # JSON وplist سليمة
 for rel in ["ReadToSpeakAI/Assets.xcassets/Contents.json",
             "ReadToSpeakAI/Assets.xcassets/AppIcon.appiconset/Contents.json",
-            "ReadToSpeakAI/Assets.xcassets/AccentColor.colorset/Contents.json"]:
+            "ReadToSpeakAI/Assets.xcassets/AccentColor.colorset/Contents.json",
+            "ReadToSpeakAI/Assets.xcassets/HeroReading.imageset/Contents.json",
+            "ReadToSpeakAI/Assets.xcassets/ConversationPhoto.imageset/Contents.json"]:
     try:
         json.loads((ROOT / rel).read_text(encoding="utf-8"))
         check(True, f"valid JSON {rel}")
