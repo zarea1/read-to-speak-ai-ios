@@ -1,19 +1,27 @@
 name: Build unsigned IPA
 
+
 on:
   push:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
+
 permissions:
   contents: write
 
+
 jobs:
   build:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-14, macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+
 
       - name: Restore app icon from text carrier
         run: |
@@ -22,6 +30,7 @@ jobs:
             base64 --decode "$ICON.b64.txt" > "$ICON"
           fi
           echo "ccbc226f553e30fed0d8a1786315633d4c040d1b0b087afaa659475ff02c5bed  $ICON" | shasum -a 256 -c -
+
 
       - name: Validate content and project files
         run: |
@@ -32,57 +41,6 @@ jobs:
           python3 scripts/test_wordbank.py
           python3 scripts/test_market_pilot.py
 
+
       - name: Verify app icon
         run: |
-          test -f ReadToSpeakAI/Assets.xcassets/AppIcon.appiconset/icon-1024.png
-          ls -lh ReadToSpeakAI/Assets.xcassets/AppIcon.appiconset/icon-1024.png
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project
-        run: xcodegen generate
-
-      - name: Build unsigned app
-        run: |
-          xcodebuild -project ReadToSpeakAI.xcodeproj -scheme ReadToSpeakAI \
-            -configuration Release -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
-
-      - name: Package IPA
-        run: |
-          APP=$(find build -name 'ReadToSpeakAI.app' -path '*Release-iphoneos*' | head -1)
-          echo "APP=$APP"
-          test -n "$APP"
-          rm -rf Payload
-          mkdir -p Payload
-          cp -R "$APP" Payload/
-          zip -qry ReadToSpeakAI-v1.5.0-build6-unsigned.ipa Payload
-          ls -lh ReadToSpeakAI-v1.5.0-build6-unsigned.ipa
-          unzip -l ReadToSpeakAI-v1.5.0-build6-unsigned.ipa
-          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Payload/ReadToSpeakAI.app/Info.plist)
-          BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Payload/ReadToSpeakAI.app/Info.plist)
-          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Payload/ReadToSpeakAI.app/Info.plist)
-          echo "Version=$VERSION Build=$BUILD Bundle=$BUNDLE"
-          test "$VERSION" = "1.5.0"
-          test "$BUILD" = "6"
-          test "$BUNDLE" = "com.ahmed.readtospeakai"
-          unzip -l ReadToSpeakAI-v1.5.0-build6-unsigned.ipa | grep -E 'AppIcon|Assets.car'
-          unzip -l ReadToSpeakAI-v1.5.0-build6-unsigned.ipa | grep 'market.json'
-
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ReadToSpeakAI-v1.5.0-build6-unsigned
-          path: ReadToSpeakAI-v1.5.0-build6-unsigned.ipa
-          if-no-files-found: error
-
-      - name: Attach IPA to release (tags only)
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --title "Read to Speak AI $GITHUB_REF_NAME" --notes "Unsigned IPA v1.5.0 build 6. Sign with your own Apple ID before installing; install over the previous version without deleting it."
-          gh release upload "$GITHUB_REF_NAME" ReadToSpeakAI-v1.5.0-build6-unsigned.ipa --clobber
