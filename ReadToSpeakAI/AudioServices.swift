@@ -99,7 +99,7 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
     override init() {
         voiceLocale = UserDefaults.standard.string(forKey: "rts.voiceLocale") ?? "en-US"
         
-        synthesizer.delegate = self
+        super.init(); synthesizer.delegate = self
     }
 
     private func bestVoice() -> AVSpeechSynthesisVoice? {
@@ -214,7 +214,7 @@ final class RecorderService: NSObject, ObservableObject, AVAudioRecorderDelegate
     override init() {
         
         let center = NotificationCenter.default
-        center.addObserver(forName: AVAudioSession.interruptionNotification,
+        super.init(); center.addObserver(forName: AVAudioSession.interruptionNotification,
                            object: nil, queue: .main) { [weak self] note in
             Task { @MainActor in self?.handleInterruption(note) }
         }
