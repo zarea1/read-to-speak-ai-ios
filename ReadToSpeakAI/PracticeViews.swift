@@ -446,9 +446,9 @@ struct ConversationView: View {
                     Text(message.isLocalFallback ? "رد محلي على الجهاز" : "رد خادم AI")
                         .font(.caption2).foregroundStyle(Theme.muted)
                     Button {
-                        askContext = WordContext.make(
+                        askRequest = WordTapRequest(term: "", context: WordContext.make(
                             sentenceEN: message.text, level: store.currentLevel,
-                            sourceTitle: "محادثة")
+                            sourceTitle: "محادثة"))
                     } label: {
                         Label("أضف كلمة لا أعرفها", systemImage: "plus.circle")
                             .font(.caption.bold()).foregroundStyle(Theme.navy)
