@@ -27,8 +27,6 @@ jobs:
           unzip -q "$ZIP" -d /tmp/extract
           find /tmp/extract -name __MACOSX -type d -prune -exec rm -rf {} + || true
           find /tmp/extract -name .DS_Store -type f -delete
-          echo "Package contents (max depth 3):"
-          find /tmp/extract -maxdepth 3 -print | sort
           mapfile -t entries < <(find /tmp/extract -mindepth 1 -maxdepth 1)
           SRC="/tmp/extract"
           if [ "${#entries[@]}" -eq 1 ] && [ -d "${entries[0]}" ]; then
@@ -38,27 +36,25 @@ jobs:
           echo "Source root: $SRC"
           ls -la "$SRC"
           test -f "$SRC/project.yml"
-          echo "Version and bundle lines in package project.yml:"
           grep -nEi 'version|build|bundle|PRODUCT_BUNDLE_IDENTIFIER|MARKETING_VERSION|CURRENT_PROJECT_VERSION' "$SRC/project.yml" || true
           grep -q '1.3.0' "$SRC/project.yml"
           grep -q 'com.ahmed.readtospeakai' "$SRC/project.yml"
           echo "App icon files before update:"
           find ReadToSpeakAI -iname '*icon*' -type f -exec sha256sum {} + 2>/dev/null || true
-          if [ ! -f "$SRC/.github/workflows/build-unsigned-ipa.yml" ] && [ -f .github/workflows/build-unsigned-ipa.yml ]; then
-            cp .github/workflows/build-unsigned-ipa.yml /tmp/preserve-build-unsigned-ipa.yml
-            echo "Package has no build workflow; preserving the existing one."
-          fi
+          echo "===BEGIN PACKAGE build-unsigned-ipa.yml==="
+          cat "$SRC/.github/workflows/build-unsigned-ipa.yml"
+          echo "===END PACKAGE build-unsigned-ipa.yml==="
+          echo "Diff of package build workflow vs current:"
+          diff -u .github/workflows/build-unsigned-ipa.yml "$SRC/.github/workflows/build-unsigned-ipa.yml" || true
+          cp .github/workflows/build-unsigned-ipa.yml /tmp/preserve-build-unsigned-ipa.yml
           rsync -a --delete --exclude='.git/' "$SRC"/ ./
-          if [ -f /tmp/preserve-build-unsigned-ipa.yml ]; then
-            mkdir -p .github/workflows
-            cp /tmp/preserve-build-unsigned-ipa.yml .github/workflows/build-unsigned-ipa.yml
-          fi
+          mkdir -p .github/workflows
+          cp /tmp/preserve-build-unsigned-ipa.yml .github/workflows/build-unsigned-ipa.yml
           rm -f "$ZIP" .github/workflows/temp-unpack-v130.yml
           test ! -e "$ZIP"
           test ! -e .github/workflows/temp-unpack-v130.yml
           test -f project.yml
           test -f .github/workflows/build-unsigned-ipa.yml
-          echo "Version and bundle lines after update:"
           grep -nEi 'version|build|bundle|PRODUCT_BUNDLE_IDENTIFIER|MARKETING_VERSION|CURRENT_PROJECT_VERSION' project.yml || true
           grep -q '1.3.0' project.yml
           grep -q 'com.ahmed.readtospeakai' project.yml
