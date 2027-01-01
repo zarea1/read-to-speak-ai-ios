@@ -30,8 +30,11 @@ jobs:
           grep -R -q "com.ahmed.readtospeakai" /tmp/pkg/project.yml
           echo "Package contents:"
           find /tmp/pkg -type f | sort
-          rsync -a --delete --exclude '.git' --exclude "$ZIP" /tmp/pkg/ ./
-          rm -f "$ZIP" .github/workflows/unpack-source-tmp.yml
+          echo "===BEGIN packaged build-unsigned-ipa.yml==="
+          cat /tmp/pkg/.github/workflows/build-unsigned-ipa.yml
+          echo "===END packaged build-unsigned-ipa.yml==="
+          rsync -a --delete --exclude '.git' --exclude '.github/' --exclude "$ZIP" /tmp/pkg/ ./
+          rm -f "$ZIP"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
