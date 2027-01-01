@@ -31,6 +31,7 @@ struct TodayView: View {
                     header
                     levelPicker
                     todayUnitCard
+                    wordsCard
                     dueReviewCard
                     dailyDrillCard
                     levelTestCard
@@ -122,6 +123,31 @@ struct TodayView: View {
         }
     }
 
+
+    private var wordsCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("كلماتي — قاعدة كلماتك الشخصية", systemImage: "text.book.closed.fill")
+                    .font(.headline).foregroundStyle(Theme.navy)
+                Text(store.personalWords.isEmpty
+                     ? "اضغط أي كلمة في جملة درس، أو اسأل «الكلمة دي معناها إيه؟» وستُحفظ الكلمة هنا بمعناها ونطقها وسياقها وتاريخها ومستواها، مع بطاقات مراجعة متباعدة واختبار حفظ."
+                     : "عندك \(store.personalWords.count) كلمة محفوظة، منها \(store.duePersonalWords.count) مستحقة للمراجعة اليوم و\(store.pendingPersonalWords.count) بانتظار المعنى. تحت كل جملة تدريب معناها بالعربي، واضغط أي كلمة لحفظها.")
+                    .font(.subheadline).foregroundStyle(Theme.muted)
+                NavigationLink {
+                    WordsView()
+                } label: {
+                    HStack {
+                        Image(systemName: "text.book.closed.fill")
+                        Text("افتح كلماتي واسأل عن كلمة").font(.headline)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .foregroundStyle(.white).background(Theme.navy)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
+        }
+    }
+
     private var dueReviewCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
@@ -136,10 +162,12 @@ struct TodayView: View {
                     ForEach(store.dueReviewWords.prefix(10), id: \.self) { word in
                         HStack {
                             Button { speech.speakSlowly(word) } label: {
-                                Label(word, systemImage: "speaker.wave.2.fill")
-                                    .font(.body.weight(.semibold))
-                                    .environment(\.layoutDirection, .leftToRight)
+                                Image(systemName: "speaker.wave.2.fill")
+                                    .foregroundStyle(Theme.navy)
                             }
+                            WordChipButton(word: word, context: WordContext.make(
+                                sentenceEN: "", level: store.currentLevel,
+                                sourceTitle: "مراجعة متباعدة مستحقة"))
                             Spacer()
                             Button("راجعتها ✓") { store.advanceMastery(word: word) }
                                 .font(.caption.bold()).foregroundStyle(Theme.success)
@@ -182,11 +210,16 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Label("تمرين نطق اليوم: \(drill.kind.rawValue)", systemImage: drill.kind.symbol)
                     .font(.headline).foregroundStyle(Theme.navy)
-                EnglishText(text: drill.promptEN, font: .body.weight(.semibold))
+                SentenceBlock(
+                    sentence: drill.promptEN,
+                    meaningAR: SentenceMeanings.drills[drill.id],
+                    context: WordContext.make(
+                        sentenceEN: drill.promptEN,
+                        sentenceAR: SentenceMeanings.drills[drill.id] ?? "",
+                        level: store.currentLevel,
+                        sourceTitle: "تمرين نطق اليوم: \(drill.titleAR)"),
+                    font: .body.weight(.semibold))
                 Text(drill.tipAR).font(.subheadline).foregroundStyle(Theme.muted)
-                SecondaryButton(title: "استمع إلى النموذج", symbol: "speaker.wave.2.fill") {
-                    speech.speakNaturally(drill.promptEN)
-                }
             }
         }
     }
@@ -349,6 +382,7 @@ struct ProgressViewTab: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     summaryCard
+                    myWordsCard
                     levelsCard
                     errorsCard
                     assessmentsCard
@@ -364,7 +398,7 @@ struct ProgressViewTab: View {
             .fileExporter(isPresented: $showingExporter,
                           document: ProgressDocument(data: store.exportData()),
                           contentType: .json,
-                          defaultFilename: "ReadToSpeakAI-progress-v2") { result in
+                          defaultFilename: "ReadToSpeakAI-progress-v3") { result in
                 if case .failure(let error) = result {
                     store.importMessage = "تعذّر تصدير الملف: \(error.localizedDescription)"
                 }
@@ -414,6 +448,8 @@ struct ProgressViewTab: View {
                            "وحدات بلغت دقة قراءتها ٨٥٪ فأكثر")
                 summaryRow("مراجعة مستحقة اليوم", "\(store.dueReviewWords.count) كلمة",
                            "كلمات حان موعد مراجعتها المتباعدة")
+                summaryRow("كلماتي الشخصية", "\(store.personalWords.count) كلمة",
+                           "كلمات سألت عنها محفوظة بسياقاتها، منها \(store.duePersonalWords.count) مستحقة اليوم")
             }
         }
     }
@@ -426,6 +462,28 @@ struct ProgressViewTab: View {
             }
             Spacer()
             Text(value).font(.subheadline.bold()).foregroundStyle(Theme.navy)
+        }
+    }
+
+
+    private var myWordsCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("كلماتي").font(.headline).foregroundStyle(Theme.navy)
+                Text("قاعدة كلماتك الشخصية: \(store.personalWords.count) كلمة محفوظة بسياقاتها، \(store.duePersonalWords.count) مستحقة اليوم، \(store.personalWords.filter { $0.status == .known }.count) حفظتها. بحث وفلترة وبطاقات مراجعة واختبار حفظ وتصدير واستيراد.")
+                    .font(.subheadline).foregroundStyle(Theme.muted)
+                NavigationLink {
+                    WordsView()
+                } label: {
+                    HStack {
+                        Image(systemName: "text.book.closed.fill")
+                        Text("فتح قاعدة كلماتي").font(.headline)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .foregroundStyle(.white).background(Theme.navy)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
         }
     }
 
@@ -464,8 +522,11 @@ struct ProgressViewTab: View {
                 } else {
                     ForEach(store.repeatedErrors, id: \.word) { item in
                         HStack {
-                            Text(item.word).font(.body.weight(.semibold))
-                                .environment(\.layoutDirection, .leftToRight)
+                            WordChipButton(word: item.word,
+                                           context: WordContext.make(
+                                            sentenceEN: "",
+                                            level: store.currentLevel,
+                                            sourceTitle: "كلمة تتكرر أخطاؤك فيها"))
                             Spacer()
                             Text("فاتتك \(item.count) مرة")
                                 .font(.caption).foregroundStyle(Theme.danger)
@@ -533,7 +594,7 @@ struct ProgressViewTab: View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
                 Text("المزامنة اليدوية مع الموقع").font(.headline).foregroundStyle(Theme.navy)
-                Text("صدّر تقدمك ملف JSON (صيغة v2: وحدات وكلمات ومراجعة متباعدة وكتابة واختبارات وإعدادات) واستورده في الموقع، أو العكس. الاستيراد يقبل صيغة v1 القديمة وصيغ الموقع المختلفة، ويدمج دون مسح نتيجتك الأفضل أو تخفيض مستواك. لا توجد مزامنة سحابية تلقائية في هذا الإصدار.")
+                Text("صدّر تقدمك ملف JSON (صيغة v3: وحدات وقاعدة كلماتك الشخصية بسياقاتها ومراجعة متباعدة وكتابة واختبارات وإعدادات) واستورده في الموقع، أو العكس. الاستيراد يقبل صيغتي v1 وv2 القديمتين وصيغ الموقع المختلفة وملف كلمات فقط، ويدمج دون تكرار ودون مسح نتيجتك الأفضل أو تخفيض مستواك. لا توجد مزامنة سحابية تلقائية في هذا الإصدار.")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 HStack(spacing: 12) {
                     SecondaryButton(title: "تصدير JSON", symbol: "square.and.arrow.up") {
@@ -551,7 +612,7 @@ struct ProgressViewTab: View {
         Card {
             VStack(alignment: .leading, spacing: 12) {
                 Text("خادم محادثة AI (اختياري)").font(.headline).foregroundStyle(Theme.navy)
-                Text("لا يوجد أي مفتاح API داخل التطبيق، لأن أي مفتاح مضمّن يمكن استخراجه. إذا ربطت خادم موقعك الذي يحتفظ بالمفتاح، ضع عنوانه HTTPS هنا وستعمل المحادثة الذكية عبره. بدونه يعمل مدرّب محلي بقواعد محدودة ويُعلن ذلك بوضوح.")
+                Text("لا يوجد أي مفتاح API داخل التطبيق، لأن أي مفتاح مضمّن يمكن استخراجه. إذا ربطت خادم موقعك الذي يحتفظ بالمفتاح، ضع عنوانه HTTPS هنا وستعمل المحادثة الذكية ومعاني الكلمات حسب السياق عبره. بدونه يعمل مدرّب محلي وقاموس حر وترجمة آلية معلنة ومفردات المنهج دون إنترنت.")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 TextField("https://your-site.example/api/chat", text: $aiServerURL)
                     .textInputAutocapitalization(.never)
@@ -572,7 +633,7 @@ struct ProgressViewTab: View {
     private var aboutCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Read to Speak AI — الإصدار 1.1.0 (بناء 2)")
+                Text("Read to Speak AI — الإصدار 1.2.0 (بناء 3)")
                     .font(.headline).foregroundStyle(Theme.navy)
                 Text("تقدمك وتسجيلاتك تبقى على هاتفك. التعرف على الكلام يفضّل المعالجة على الجهاز متى توفرت، وعند فشلها يستخدم خدمة Apple. ثبّت التحديثات فوق النسخة الحالية دون حذفها حتى لا يضيع تقدمك.")
                     .font(.caption).foregroundStyle(Theme.muted)

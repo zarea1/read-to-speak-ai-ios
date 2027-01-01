@@ -1,15 +1,15 @@
-# مزامنة التقدم اليدوية JSON — صيغة v2
+# مزامنة التقدم اليدوية JSON — صيغة v3
 
 المزامنة بين تطبيق iPhone والموقع يدوية بملف JSON: تصدير من أحدهما
 واستيراد في الآخر. الاستيراد **يدمج ولا يمسح الأفضل** ولا يخفّض المستوى.
 
-## ما يصدّره التطبيق (v2)
+## ما يصدّره التطبيق (v3)
 
 ```json
 {
   "app": "ReadToSpeakAI",
-  "version": 2,
-  "appVersion": "1.1.0",
+  "version": 3,
+  "appVersion": "1.2.0",
   "exportedAt": "2027-01-01T10:00:00Z",
   "currentLevel": "B1",
   "totalUnits": 84,
@@ -37,7 +37,38 @@
             "recommendationAR": "..." }
   },
   "recognitionLocale": "en-US",
-  "voiceLocale": "en-GB"
+  "voiceLocale": "en-GB",
+  "personalWords": [
+    {
+      "word": "resilient",
+      "meaningAR": "صامد، قادر على التعافي",
+      "ipa": "/rɪˈzɪliənt/",
+      "partOfSpeechAR": "صفة",
+      "exampleEN": "A resilient city recovers quickly.",
+      "exampleAR": "المدينة الصامدة تتعافى بسرعة.",
+      "synonyms": ["tough", "adaptable"],
+      "antonyms": ["fragile"],
+      "forms": ["resilience", "resiliently"],
+      "formsAreSuggested": false,
+      "audioURL": "",
+      "note": "",
+      "status": "learning",
+      "source": "ذكاء اصطناعي عبر خادم موقعك، حسب سياق الجملة",
+      "pendingMeaning": false,
+      "level": "B2",
+      "contexts": [
+        {"sentenceEN": "Cities are resilient.", "sentenceAR": "المدن صامدة.",
+         "unitID": "b2-1", "unitTitle": "المناخ — Climate", "level": "B2",
+         "date": "2027-01-01T10:00:00Z"}
+      ],
+      "createdAt": "2027-01-01T10:00:00Z",
+      "updatedAt": "2027-01-01T10:00:00Z",
+      "reviewStage": 2,
+      "reviewDue": "2027-01-04",
+      "reviewCount": 2,
+      "correctCount": 1
+    }
+  ]
 }
 ```
 
@@ -49,12 +80,20 @@
   معرّفات v1.0 (`*-1...*-6`) لم تتغير حتى لا يضيع تقدم قديم.
 - `vocabMastery`: إتقان الكلمة `1...5`، و`reviewDue` موعد مراجعتها
   المتباعدة (`yyyy-MM-dd`) بفترات 1، 3، 7، 14، 30 يومًا.
+- `personalWords` (v3): قاعدة «كلماتي». `status` إحدى
+  `new`/`learning`/`known`، و`reviewStage` من 0 إلى 5، و`contexts`
+  كل جملة ظهرت فيها الكلمة بدرسها ومستواها وتاريخها. الكلمة الواحدة
+  تظهر مرة واحدة مهما تعددت سياقاتها. تصدير الكلمات وحدها من شاشة
+  «كلماتي» يستخدم الحقول نفسها داخل `{app, version, personalWords}`.
 
 ## ما يقبله الاستيراد (متسامح عمدًا)
 
 حتى لا يكسر اختلاف صيغة الموقع الاستيراد كاملًا كما في v1.0، يقبل التطبيق:
 
-- صيغة **v1** القديمة كاملة (حقول v2 الناقصة تأخذ قيمًا افتراضية).
+- صيغتا **v1 وv2** القديمتين كاملتين (الحقول الناقصة تأخذ قيمًا افتراضية).
+- ملف **كلمات فقط**: `{personalWords: [...]}` أو مصفوفة عارية
+  `[{word, meaning}, ...]` أو قاموس `{"habit": "عادة"}` أو
+  `my_words`/`word_bank` بمفاتيح snake_case وحالة نصية.
 - مفاتيح `snake_case`: `current_level`, `completed_steps`, `best_accuracy`,
   `known_words`, `word_errors`, `streak_days`, `last_studied`... إلخ.
 - الدقة كنسبة `0...100` أو نص `"88%"` (تُحوَّل إلى `0...1`).
@@ -71,6 +110,9 @@
 - الكتابة وإجابات المحادثة: تُملأ الفارغة فقط، لا تُستبدل كتابة موجودة.
 - نتائج الاختبارات: الأحدث تاريخًا لكل مستوى.
 - `currentLevel`: يُرفع فقط ولا يُخفَّض أبدًا بسبب ملف أقدم.
+- الكلمات الشخصية: دمج بالمفتاح المطبّع (حروف صغيرة بلا ترقيم)
+  فلا تكرار؛ السياقات تتحد، والحالة ومرحلة المراجعة تتقدمان ولا
+  تتراجعان، والحقول الفارغة تُملأ من النسخة الأخرى، ولا تُحذف كلمة.
 
 ## للموقع
 

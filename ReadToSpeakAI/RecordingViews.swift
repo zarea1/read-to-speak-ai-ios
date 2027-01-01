@@ -359,13 +359,15 @@ struct AnalysisView: View {
                     Text("درّب هذه الجمل وحدها قبل إعادة النص كاملًا:")
                         .font(.caption.bold()).foregroundStyle(Theme.navy)
                     ForEach(analysis.practiceSentences, id: \.self) { sentence in
-                        HStack(alignment: .top, spacing: 8) {
-                            Button { speech.speakSlowly(sentence) } label: {
-                                Image(systemName: "speaker.wave.2.fill")
-                                    .foregroundStyle(Theme.navy)
-                            }
-                            EnglishText(text: sentence, font: .subheadline)
-                        }
+                        SentenceBlock(
+                            sentence: sentence,
+                            meaningAR: SentenceMeanings.meaning(forSentence: sentence),
+                            context: WordContext.make(
+                                sentenceEN: sentence,
+                                sentenceAR: SentenceMeanings.meaning(
+                                    forSentence: sentence) ?? "",
+                                sourceTitle: "جملة تدريب بعد تحليل القراءة"),
+                            font: .subheadline)
                     }
                 }
             }

@@ -20,6 +20,7 @@ final class ProgressStore: ObservableObject {
     @Published var recognitionLocale: String {
         didSet { defaults.set(recognitionLocale, forKey: Keys.recognitionLocale); save() }
     }
+    @Published var personalWords: [PersonalWord] = [] { didSet { save() } }
     @Published var importMessage: String? = nil
 
     private let defaults = UserDefaults.standard
@@ -48,6 +49,7 @@ final class ProgressStore: ObservableObject {
             writingAnswers = decoded.writingAnswers
             speakAnswers = decoded.speakAnswers
             assessments = decoded.assessments
+            personalWords = decoded.personalWords
         }
         loading = false
     }
@@ -79,6 +81,7 @@ final class ProgressStore: ObservableObject {
         value.recognitionLocale = recognitionLocale
         value.voiceLocale = UserDefaults.standard.string(forKey: "rts.voiceLocale") ?? "en-US"
         value.totalUnits = Content.units.count
+        value.personalWords = personalWords
         return value
     }
 
@@ -98,6 +101,7 @@ final class ProgressStore: ObservableObject {
         }
         let looksLikeOurs = incoming.app == "ReadToSpeakAI"
             || !incoming.units.isEmpty || !incoming.knownWords.isEmpty
+            || !incoming.personalWords.isEmpty
         guard looksLikeOurs else {
             importMessage = "هذا الملف لا يبدو ملف تقدم Read to Speak AI (لا وحدات ولا كلمات فيه). لم يتغيّر تقدمك."
             return
@@ -148,6 +152,10 @@ final class ProgressStore: ObservableObject {
                 assessments[level] = result
             }
         }
+        // قاعدة الكلمات: دمج بلا تكرار، السياقات تتحد ولا تُحذف كلمة
+        for word in incoming.personalWords {
+            mergePersonalWord(word)
+        }
         // لا نخفّض مستوى المتعلم بسبب ملف أقدم من الموقع
         if let level = CEFRLevel(rawValue: incoming.currentLevel),
            level.index > currentLevel.index {
@@ -155,7 +163,7 @@ final class ProgressStore: ObservableObject {
         }
         merging = false
         save()
-        importMessage = "تم استيراد التقدم ودمجه بنجاح (صيغة v\(incoming.version)) دون حذف نتيجتك الأفضل أو تخفيض مستواك."
+        importMessage = "تم استيراد التقدم ودمجه بنجاح (صيغة v\(incoming.version)) دون حذف نتيجتك الأفضل أو تخفيض مستواك. قاعدة كلماتك الآن \(personalWords.count) كلمة."
     }
 
     // MARK: عمليات التعلم
@@ -264,6 +272,88 @@ final class ProgressStore: ObservableObject {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: date)
+    }
+
+    // MARK: قاعدة الكلمات الشخصية «كلماتي»
+
+    func personalWord(forTerm term: String) -> PersonalWord? {
+        let key = PersonalWord.key(for: term)
+        return personalWords.first { $0.id == key }
+    }
+
+    /// حفظ كلمة مع منع التكرار: الموجودة تُدمج وتتراكم سياقاتها،
+    /// والجديدة تُضاف بتاريخها ومستواها وموعد مراجعتها الأول.
+    @discardableResult
+    func mergePersonalWord(_ incoming: PersonalWord) -> PersonalWord {
+        var word = incoming
+        word.word = word.word.trimmingCharacters(in: .whitespacesAndNewlines)
+        if word.reviewDue.isEmpty {
+            word.reviewDue = Self.dayString(
+                Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date())
+        }
+        word.pendingMeaning = word.meaningAR.isEmpty
+        if let index = personalWords.firstIndex(where: { $0.id == word.id }) {
+            let merged = personalWords[index].merged(with: word)
+            personalWords[index] = merged
+            return merged
+        }
+        personalWords.append(word)
+        return word
+    }
+
+    func updatePersonalWord(_ word: PersonalWord) {
+        var edited = word
+        edited.updatedAt = Date()
+        edited.pendingMeaning = edited.meaningAR.isEmpty
+        if let index = personalWords.firstIndex(where: { $0.id == edited.id }) {
+            personalWords[index] = edited
+        } else {
+            personalWords.append(edited)
+        }
+    }
+
+    func deletePersonalWord(id: String) {
+        personalWords.removeAll { $0.id == id }
+    }
+
+    /// تقييم بطاقة مراجعة: يحدّث المرحلة والموعد والحالة والإحصاء.
+    func gradePersonalWord(id: String, grade: ReviewGrade) {
+        guard let index = personalWords.firstIndex(where: { $0.id == id }) else { return }
+        var word = personalWords[index]
+        let next = WordSRS.next(stage: word.reviewStage, grade: grade)
+        word.reviewStage = next.stage
+        word.reviewDue = Self.dayString(
+            Calendar.current.date(byAdding: .day, value: next.days, to: Date()) ?? Date())
+        word.status = WordSRS.status(stage: next.stage, grade: grade)
+        word.reviewCount += 1
+        if grade != .again { word.correctCount += 1 }
+        word.updatedAt = Date()
+        personalWords[index] = word
+    }
+
+    var duePersonalWords: [PersonalWord] {
+        personalWords.filter { $0.isDueToday }
+            .sorted { $0.reviewDue < $1.reviewDue }
+    }
+
+    var pendingPersonalWords: [PersonalWord] {
+        personalWords.filter { $0.pendingMeaning }
+    }
+
+    /// تصدير قاعدة الكلمات وحدها JSON متوافق مع الموقع (نفس حقول v3).
+    func exportWordsData() -> Data {
+        let payload: [String: Any] = [
+            "app": "ReadToSpeakAI",
+            "version": 3,
+            "appVersion": "1.2.0",
+            "exportedAt": ISO8601DateFormatter().string(from: Date()),
+            "personalWords": personalWords.map { word in
+                (try? JSONSerialization.jsonObject(
+                    with: Self.encoder.encode(word))) ?? [:]
+            },
+        ]
+        return (try? JSONSerialization.data(
+            withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])) ?? Data()
     }
 
     // MARK: مؤشرات

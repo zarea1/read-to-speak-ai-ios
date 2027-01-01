@@ -140,12 +140,12 @@ struct AssessmentResult: Codable, Equatable {
     var recommendationAR: String = ""
 }
 
-/// ملف المزامنة اليدوية. الإصدار 2 يضيف الإتقان والمراجعة المتباعدة
-/// والكتابة والاختبارات والإعدادات، مع بقاء قراءة ملفات v1 والموقع.
+/// ملف المزامنة اليدوية. الإصدار 3 يضيف قاعدة الكلمات الشخصية
+/// «كلماتي» بسياقاتها ومراجعتها، مع بقاء قراءة ملفات v1 وv2 والموقع.
 struct ProgressExport: Codable {
     var app: String = "ReadToSpeakAI"
-    var version: Int = 2
-    var appVersion: String = "1.1.0"
+    var version: Int = 3
+    var appVersion: String = "1.2.0"
     var exportedAt: Date = Date()
     var currentLevel: String
     var units: [String: UnitProgress]
@@ -161,6 +161,7 @@ struct ProgressExport: Codable {
     var recognitionLocale: String = "en-US"
     var voiceLocale: String = "en-US"
     var totalUnits: Int = 0
+    var personalWords: [PersonalWord] = []  // قاعدة كلماتي (v3)
 }
 
 // MARK: - تحليل القراءة

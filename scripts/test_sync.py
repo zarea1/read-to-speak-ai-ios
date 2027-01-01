@@ -52,8 +52,61 @@ def parse_unit(obj):
     }
 
 
+def parse_personal_words(obj):
+    raw = pick(obj, ["personalWords", "personal_words", "myWords",
+                     "my_words", "wordBank", "word_bank", "words"])
+    if raw is None:
+        return []
+    if isinstance(raw, dict):
+        items = [(word, value) for word, value in raw.items()]
+    else:
+        items = [(None, value) for value in raw]
+    words = []
+    for fallback, value in items:
+        if isinstance(value, str):
+            words.append({"word": fallback, "meaningAR": value, "contexts": []})
+            continue
+        contexts = value.get("contexts") or []
+        if not contexts and (value.get("sentence") or value.get("context_sentence")):
+            contexts = [{"sentenceEN": value.get("sentence")
+                         or value.get("context_sentence"),
+                         "unitID": value.get("unit_id", "")}]
+        words.append({
+            "word": value.get("word") or value.get("term") or fallback,
+            "meaningAR": (value.get("meaningAR") or value.get("meaning_ar")
+                          or value.get("arabic") or value.get("meaning") or ""),
+            "status": value.get("status", "new"),
+            "contexts": [{"sentenceEN": c.get("sentenceEN") or c.get("sentence", ""),
+                          "unitID": c.get("unitID") or c.get("unit_id", "")}
+                         for c in contexts],
+            "reviewStage": int(value.get("reviewStage")
+                               or value.get("review_stage") or 0),
+        })
+    return [w for w in words if w["word"]]
+
+
+def merge_words(local_words, incoming_words):
+    by_key = {w["word"].lower().strip(".,!?"): dict(w) for w in local_words}
+    for word in incoming_words:
+        k = word["word"].lower().strip(".,!?")
+        if k not in by_key:
+            by_key[k] = word
+            continue
+        cur = by_key[k]
+        if not cur["meaningAR"]:
+            cur["meaningAR"] = word["meaningAR"]
+        seen = {(c["sentenceEN"], c["unitID"]) for c in cur["contexts"]}
+        for ctx in word["contexts"]:
+            if (ctx["sentenceEN"], ctx["unitID"]) not in seen:
+                cur["contexts"].append(ctx)
+        cur["reviewStage"] = max(cur["reviewStage"], word["reviewStage"])
+    return list(by_key.values())
+
+
 def parse_export(data):
     root = json.loads(data)
+    if isinstance(root, list):  # ملف كلمات فقط كمصفوفة عارية
+        root = {"app": "ReadToSpeakAI", "personalWords": root}
     obj = root
     wrapped = pick(obj, ["progress", "data", "export"])
     if isinstance(wrapped, dict) and "units" not in obj and "unitProgress" not in obj:
@@ -67,6 +120,7 @@ def parse_export(data):
         "knownWords": pick(obj, ["knownWords", "known_words", "masteredWords"]) or [],
         "wordErrors": pick(obj, ["wordErrors", "word_errors", "errors"]) or {},
         "streakDays": pick(obj, ["streakDays", "streak_days", "studyDays"]) or [],
+        "personalWords": parse_personal_words(obj),
     }
 
 
@@ -85,6 +139,8 @@ def merge(local, incoming):
     for word, count in incoming["wordErrors"].items():
         merged["wordErrors"][word] = max(merged["wordErrors"].get(word, 0), count)
     merged["streakDays"] = sorted(set(merged["streakDays"]) | set(incoming["streakDays"]))
+    merged["personalWords"] = merge_words(merged.get("personalWords", []),
+                                          incoming.get("personalWords", []))
     if LEVELS.index(incoming["currentLevel"]) > LEVELS.index(merged["currentLevel"]):
         merged["currentLevel"] = incoming["currentLevel"]
     return merged
@@ -144,6 +200,42 @@ check("sparse file parses with defaults", sparse["units"]["b1-1"]["attempts"] ==
 # ٦) خطوات خارج النطاق تُصفّى
 weird = parse_export(json.dumps({"units": {"a2-1": {"completedSteps": [0, 7, -1, 3, 3]}}}))
 check("out-of-range steps filtered", weird["units"]["a2-1"]["completedSteps"] == [0, 3])
+
+# ٧) قاعدة الكلمات v3: صيغة التطبيق وصيغ الموقع وملف كلمات فقط
+v3 = json.dumps({
+    "app": "ReadToSpeakAI", "version": 3, "appVersion": "1.2.0",
+    "currentLevel": "B2", "units": {}, "knownWords": [], "wordErrors": {},
+    "streakDays": [],
+    "personalWords": [{
+        "word": "resilient", "meaningAR": "صامد", "ipa": "/rɪˈzɪliənt/",
+        "status": "learning", "level": "B2", "reviewStage": 2,
+        "contexts": [{"sentenceEN": "Cities are resilient.", "unitID": "b2-1"}],
+    }],
+})
+parsed_v3 = parse_export(v3)
+check("v3 personal words parse", parsed_v3["version"] == 3
+      and parsed_v3["personalWords"][0]["meaningAR"] == "صامد")
+
+website_words = json.dumps({
+    "my_words": {
+        "Resilient": {"meaning_ar": "قادر على الصمود", "review_stage": 3,
+                      "context_sentence": "Be resilient.", "unit_id": "c1-2"},
+        "habit": "عادة",
+    },
+})
+parsed_site_words = parse_export(website_words)
+check("website word dict + shorthand parse",
+      len(parsed_site_words["personalWords"]) == 2)
+merged_words = merge_words(parsed_v3["personalWords"],
+                           parsed_site_words["personalWords"])
+resilient = [w for w in merged_words if w["word"].lower() == "resilient"]
+check("word merge dedupes case-insensitively", len(resilient) == 1)
+check("word merge unions contexts", len(resilient[0]["contexts"]) == 2)
+check("word merge keeps max stage", resilient[0]["reviewStage"] == 3)
+
+bare = parse_export(json.dumps([{"word": "energy", "meaning": "طاقة"}]))
+check("bare words-only array parses",
+      bare["personalWords"][0]["word"] == "energy")
 
 failed = [name for name, ok in checks if not ok]
 if failed:

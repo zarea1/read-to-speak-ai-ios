@@ -7,7 +7,7 @@ struct UnitView: View {
     @StateObject private var recorder = RecorderService()
     @StateObject private var speakRecorder = RecorderService()
     @State private var step: UnitStep = .listen
-    @State private var showTranslation = false
+    @State private var meaningsVisible = true
     @State private var shadowIndex = 0
     @State private var reviewDone = false
 
@@ -53,6 +53,10 @@ struct UnitView: View {
             EnglishText(text: unit.titleEN, font: .title2.bold(), color: Theme.navy)
             Text("\(unit.titleAR) • \(unit.wordCount) كلمة • \(unit.vocabulary.count) كلمات نشطة")
                 .font(.subheadline).foregroundStyle(Theme.muted)
+            Text("اضغط أي كلمة في جمل الدرس لتعرف معناها وتُحفظ في «كلماتي» بسياقها، وتحت كل جملة معناها بالعربي.")
+                .font(.caption).foregroundStyle(Theme.muted)
+            AddUnknownWordButton(context: WordContext.make(
+                sentenceEN: "", unit: unit))
         }
     }
 
@@ -141,7 +145,19 @@ struct UnitView: View {
                     .font(.headline).foregroundStyle(Theme.navy)
                 taskBox(title: "مهمة الاستماع", symbol: "ear.badge.waveform",
                         text: unit.syllabus.listeningTaskAR)
-                EnglishText(text: unit.textEN, font: .body)
+                MeaningsToggle(visible: $meaningsVisible)
+                ForEach(Array(unit.sentences.enumerated()), id: \.offset) { index, sentence in
+                    SentenceBlock(
+                        sentence: sentence,
+                        meaningAR: SentenceMeanings.meaning(unitID: unit.id,
+                                                            sentenceIndex: index),
+                        context: WordContext.make(
+                            sentenceEN: sentence,
+                            sentenceAR: SentenceMeanings.meaning(unitID: unit.id,
+                                                                 sentenceIndex: index) ?? "",
+                            unit: unit),
+                        meaningsVisible: meaningsVisible)
+                }
                 HStack(spacing: 8) {
                     SecondaryButton(title: "بطيء", symbol: "tortoise.fill") { speech.speakSlowly(unit.textEN) }
                     SecondaryButton(title: "طبيعي", symbol: "speaker.wave.2.fill") { speech.speakNaturally(unit.textEN) }
@@ -158,18 +174,6 @@ struct UnitView: View {
                 }
                 taskBox(title: "مهمة القراءة", symbol: "book.fill",
                         text: unit.syllabus.readingTaskAR)
-                Button(showTranslation ? "إخفاء الترجمة" : "إظهار الترجمة العربية") {
-                    showTranslation.toggle()
-                }
-                .font(.subheadline.bold()).foregroundStyle(Theme.navy)
-                if showTranslation {
-                    Text(unit.translationAR)
-                        .font(.body).foregroundStyle(Theme.ink)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.ivory)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
             }
         }
     }
@@ -188,7 +192,18 @@ struct UnitView: View {
                 Text("الجملة \(index + 1) من \(sentences.count)")
                     .font(.caption).foregroundStyle(Theme.muted)
                 if sentences.indices.contains(index) {
-                    EnglishText(text: sentences[index], font: .title3.weight(.semibold), color: Theme.navy)
+                    SentenceBlock(
+                        sentence: sentences[index],
+                        meaningAR: SentenceMeanings.meaning(unitID: unit.id,
+                                                            sentenceIndex: index),
+                        context: WordContext.make(
+                            sentenceEN: sentences[index],
+                            sentenceAR: SentenceMeanings.meaning(unitID: unit.id,
+                                                                 sentenceIndex: index) ?? "",
+                            unit: unit),
+                        font: .title3.weight(.semibold), color: Theme.navy,
+                        meaningsVisible: meaningsVisible)
+                    MeaningsToggle(visible: $meaningsVisible)
                     HStack(spacing: 8) {
                         SecondaryButton(title: "بطيء", symbol: "tortoise.fill") { speech.speakSlowly(sentences[index]) }
                         SecondaryButton(title: "طبيعي", symbol: "speaker.wave.2.fill") { speech.speakNaturally(sentences[index]) }
@@ -215,7 +230,19 @@ struct UnitView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Label("3) اقرأ النص كاملًا بصوت عالٍ وسجّل صوتك", systemImage: "mic.fill")
                     .font(.headline).foregroundStyle(Theme.navy)
-                EnglishText(text: unit.textEN, font: .body)
+                MeaningsToggle(visible: $meaningsVisible)
+                ForEach(Array(unit.sentences.enumerated()), id: \.offset) { index, sentence in
+                    SentenceBlock(
+                        sentence: sentence,
+                        meaningAR: SentenceMeanings.meaning(unitID: unit.id,
+                                                            sentenceIndex: index),
+                        context: WordContext.make(
+                            sentenceEN: sentence,
+                            sentenceAR: SentenceMeanings.meaning(unitID: unit.id,
+                                                                 sentenceIndex: index) ?? "",
+                            unit: unit),
+                        meaningsVisible: meaningsVisible)
+                }
                 RecordingPanel(recorder: recorder, targetText: unit.textEN, analyze: true) { result in
                     store.recordAnalysis(result, unit: unit)
                 }
@@ -245,10 +272,18 @@ struct UnitView: View {
                                 .background(Theme.navy.opacity(0.14))
                                 .clipShape(Circle())
                         }
-                        VStack(alignment: .leading, spacing: 2) {
-                            EnglishText(text: item.word, font: .headline, color: Theme.navy)
+                        VStack(alignment: .leading, spacing: 4) {
+                            TappableSentence(
+                                sentence: item.word,
+                                context: WordContext.make(
+                                    sentenceEN: item.phrase, unit: unit),
+                                font: .headline, color: Theme.navy)
                             Text(item.meaningAR).font(.subheadline)
-                            EnglishText(text: item.phrase, font: .caption, color: Theme.muted)
+                            TappableSentence(
+                                sentence: item.phrase,
+                                context: WordContext.make(
+                                    sentenceEN: item.phrase, unit: unit),
+                                font: .caption, color: Theme.muted)
                             if let mastery = store.vocabMastery[item.word], mastery > 0 {
                                 Text("إتقان: \(mastery)/5"
                                      + (store.reviewDue[item.word].map { " • مراجعة: \($0)" } ?? ""))
@@ -285,14 +320,21 @@ struct UnitView: View {
                     .font(.headline).foregroundStyle(Theme.navy)
                 taskBox(title: "مهمة المحادثة", symbol: "bubble.left.and.bubble.right.fill",
                         text: unit.syllabus.speakingTaskAR)
-                ForEach(unit.conversationQuestions, id: \.self) { question in
+                MeaningsToggle(visible: $meaningsVisible)
+                ForEach(Array(unit.conversationQuestions.enumerated()),
+                        id: \.offset) { qIndex, question in
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .top, spacing: 8) {
-                            Button { speech.speakNaturally(question) } label: {
-                                Image(systemName: "speaker.wave.2.fill").foregroundStyle(Theme.navy)
-                            }
-                            EnglishText(text: question, font: .body.weight(.semibold))
-                        }
+                        SentenceBlock(
+                            sentence: question,
+                            meaningAR: SentenceMeanings.conversationQuestions[unit.id]
+                                .flatMap { $0.indices.contains(qIndex) ? $0[qIndex] : nil },
+                            context: WordContext.make(
+                                sentenceEN: question,
+                                sentenceAR: SentenceMeanings.conversationQuestions[unit.id]
+                                    .flatMap { $0.indices.contains(qIndex) ? $0[qIndex] : nil } ?? "",
+                                unit: unit),
+                            font: .body.weight(.semibold),
+                            meaningsVisible: meaningsVisible)
                         TextField("اكتب إجابتك هنا بعد قولها بصوت عالٍ… (تُحفظ تلقائيًا)",
                                   text: Binding(
                                     get: { store.speakAnswer(for: unit, question: question) },
@@ -348,7 +390,11 @@ struct UnitView: View {
                     .font(.subheadline.bold()).foregroundStyle(Theme.navy)
                 ForEach(unit.vocabulary) { item in
                     HStack {
-                        EnglishText(text: item.word, font: .subheadline.weight(.semibold))
+                        TappableSentence(
+                            sentence: item.word,
+                            context: WordContext.make(
+                                sentenceEN: item.phrase, unit: unit),
+                            font: .subheadline.weight(.semibold))
                         Spacer()
                         Text(store.knownWords.contains(item.word)
                              ? "متقنة ✓ (\(store.vocabMastery[item.word] ?? 0)/5)"

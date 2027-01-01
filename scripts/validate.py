@@ -32,6 +32,9 @@ for rel in [
     "ReadToSpeakAI/Views.swift", "ReadToSpeakAI/UnitView.swift",
     "ReadToSpeakAI/PracticeViews.swift", "ReadToSpeakAI/RecordingViews.swift",
     "ReadToSpeakAI/LevelTestView.swift", "ReadToSpeakAI/PrivacyInfo.xcprivacy",
+    "ReadToSpeakAI/SentenceMeanings.swift", "ReadToSpeakAI/SentenceViews.swift",
+    "ReadToSpeakAI/WordBank.swift", "ReadToSpeakAI/WordBankViews.swift",
+    "scripts/test_wordbank.py",
     "scripts/test_analyzer.py", "scripts/test_sync.py", "docs/SYNC.md",
     "CHANGELOG.md",
     "ReadToSpeakAI/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
@@ -46,15 +49,16 @@ for rel in [
 # project.yml: هوية وإصدار وأذونات
 yml = (ROOT / "project.yml").read_text(encoding="utf-8")
 check("com.ahmed.readtospeakai" in yml, "bundle id com.ahmed.readtospeakai")
-check('MARKETING_VERSION: "1.1.0"' in yml, "marketing version 1.1.0")
-check('CURRENT_PROJECT_VERSION: "2"' in yml, "build 2")
+check('MARKETING_VERSION: "1.2.0"' in yml, "marketing version 1.2.0")
+check('CURRENT_PROJECT_VERSION: "3"' in yml, "build 3")
 check("NSMicrophoneUsageDescription" in yml, "microphone usage description")
 check("NSSpeechRecognitionUsageDescription" in yml, "speech recognition usage description")
 
 # workflow
 wf = (ROOT / ".github/workflows/build-unsigned-ipa.yml").read_text(encoding="utf-8")
 check("macos-" in wf, "workflow runs on macOS")
-check("ReadToSpeakAI-v1.1.0-build2-unsigned.ipa" in wf, "IPA name ReadToSpeakAI-v1.1.0-build2-unsigned.ipa")
+check("ReadToSpeakAI-v1.2.0-build3-unsigned.ipa" in wf, "IPA name ReadToSpeakAI-v1.2.0-build3-unsigned.ipa")
+check("test_wordbank.py" in wf, "workflow runs word-bank tests")
 check("upload-artifact" in wf, "workflow uploads artifact")
 check("CODE_SIGNING_ALLOWED=NO" in wf, "unsigned build")
 
@@ -132,17 +136,74 @@ for token in ["align(", "similarityCost", "contractionMap", "numberToWords",
     check(token in analyzer, f"analyzer fix {token}")
 sync = read("ReadToSpeakAI/SyncCoding.swift") + read("ReadToSpeakAI/Store.swift")
 for token in ["flexibleData", "completed_steps", "normalizedScore",
-              "vocabMastery", "reviewDue", "assessments", "writingAnswers"]:
+              "vocabMastery", "reviewDue", "assessments", "writingAnswers",
+              "personalWords", "personal_words"]:
     check(token in sync, f"sync v2 {token}")
 views_all = read("ReadToSpeakAI/Views.swift") + read("ReadToSpeakAI/UnitView.swift")
 check("/ 42" not in views_all and "42 وحدة" not in views_all,
       "no hardcoded 42-unit counts in views")
-check("1.1.0" in views_all, "about shows 1.1.0")
+check("1.2.0" in views_all, "about shows 1.2.0")
 
+
+# معاني الجمل: كل جملة تدريب لها معنى عربي بعدد مطابق
+meanings_src = read("ReadToSpeakAI/SentenceMeanings.swift")
+def _split_en(text):
+    parts = re.findall(r"[^.!?]+[.!?]", text)
+    rest = text[len("".join(parts)):].strip()
+    if rest:
+        parts.append(rest)
+    return [p.strip() for p in parts if p.strip()]
+def _dict_lists(source, name):
+    section = source.split(f"static let {name}", 1)[1].split("\n    ]", 1)[0]
+    result = {}
+    for line in section.splitlines():
+        m = re.match(r'\s*"([^"]+)": \[(.*)\],?$', line)
+        if m:
+            result[m.group(1)] = re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(2))
+    return result
+_unit_meanings = _dict_lists(meanings_src, "unitSentences")
+_question_meanings = _dict_lists(meanings_src, "conversationQuestions")
+_units_full = re.findall(
+    r'LearningUnit\(id: "([^"]+)".*?textEN: "((?:[^"\\]|\\.)*)", '
+    r'translationAR: "(?:[^"\\]|\\.)*".*?conversationQuestions: \[([^\]]*)\]',
+    all_content)
+_bad = []
+_sentence_total = 0
+for _uid, _text, _questions in _units_full:
+    _sentences = _split_en(_text)
+    _sentence_total += len(_sentences)
+    if len(_unit_meanings.get(_uid, [])) != len(_sentences):
+        _bad.append(_uid)
+    if len(_question_meanings.get(_uid, [])) != len(
+            re.findall(r'"((?:[^"\\]|\\.)*)"', _questions)):
+        _bad.append(_uid + ":questions")
+check(not _bad, f"every unit sentence/question has Arabic meaning "
+      f"({_sentence_total} sentences, bad: {_bad})")
+check("SentenceBlock" in read("ReadToSpeakAI/UnitView.swift")
+      and "SentenceBlock" in read("ReadToSpeakAI/PracticeViews.swift")
+      and "SentenceBlock" in read("ReadToSpeakAI/LevelTestView.swift")
+      and "SentenceBlock" in read("ReadToSpeakAI/RecordingViews.swift"),
+      "sentence meanings shown in unit/drill/test/analysis views")
+check("إخفاء المعنى" in read("ReadToSpeakAI/SentenceViews.swift")
+      and "إظهار المعنى" in read("ReadToSpeakAI/SentenceViews.swift"),
+      "hide/show meaning for self-testing")
+
+# قاعدة الكلمات الشخصية
+wordbank = read("ReadToSpeakAI/WordBank.swift") + read("ReadToSpeakAI/WordBankViews.swift")
+for token in ["PersonalWord", "WordLookupService", "dictionaryapi.dev",
+              "mymemory", "offlineVocabularyMatch", "pendingMeaning",
+              "WordSRS", "FlashcardsView", "WordQuizView",
+              "الكلمة دي معناها إيه؟", "أضف كلمة لا أعرفها",
+              "exportWordsData", "mergePersonalWord"]:
+    check(token in wordbank or token in sync or token in ui,
+          f"word bank {token}")
+check("api_key" not in wordbank.lower() and "sk-" not in wordbank,
+      "word bank has no embedded API key")
 
 # قواعد التصميم الصارمة: لون أساسي واحد + رمادي، بلا تدرّج/مائل/شارات تسويقية
 ui_files = ["Theme.swift", "Views.swift", "UnitView.swift", "PracticeViews.swift",
-            "RecordingViews.swift", "LevelTestView.swift", "ReadToSpeakAIApp.swift"]
+            "RecordingViews.swift", "LevelTestView.swift", "ReadToSpeakAIApp.swift",
+            "SentenceViews.swift", "WordBankViews.swift"]
 ui = "".join(read(f"ReadToSpeakAI/{name}") for name in ui_files)
 for banned in ["Gradient", ".italic", "smallCaps", "sparkles", "star.fill",
                "AI-powered", "Theme.turquoise", "Theme.gold", "navySoft",

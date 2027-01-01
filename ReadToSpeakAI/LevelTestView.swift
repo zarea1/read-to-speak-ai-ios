@@ -10,8 +10,14 @@ struct LevelTestView: View {
     @State private var answers: [Int: Int] = [:]
     @State private var writing = ""
     @State private var result: AssessmentResult? = nil
+    @State private var meaningsVisible = true
 
     private var test: LevelTest { CurriculumCatalog.levelSyllabus(level).test }
+    private var passageSentences: [String] {
+        LearningUnit(id: "", level: level, order: 0, titleEN: "", titleAR: "",
+                     textEN: test.passageEN, translationAR: "", vocabulary: [],
+                     conversationQuestions: [], reviewPromptAR: "").sentences
+    }
     private var comprehension: Double {
         guard !test.questions.isEmpty else { return 0 }
         let correct = test.questions.enumerated().filter { answers[$0.offset] == $0.element.answerIndex }.count
@@ -49,7 +55,21 @@ struct LevelTestView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Label("١) اقرأ الفقرة بصوت عالٍ وسجّلها", systemImage: "mic.fill")
                             .font(.headline).foregroundStyle(Theme.navy)
-                        EnglishText(text: test.passageEN, font: .body)
+                        MeaningsToggle(visible: $meaningsVisible)
+                        ForEach(Array(passageSentences.enumerated()),
+                                id: \.offset) { index, sentence in
+                            SentenceBlock(
+                                sentence: sentence,
+                                meaningAR: SentenceMeanings.testPassages[level.rawValue]
+                                    .flatMap { $0.indices.contains(index) ? $0[index] : nil },
+                                context: WordContext.make(
+                                    sentenceEN: sentence,
+                                    sentenceAR: SentenceMeanings.testPassages[level.rawValue]
+                                        .flatMap { $0.indices.contains(index) ? $0[index] : nil } ?? "",
+                                    level: level,
+                                    sourceTitle: "اختبار انتقال \(level.rawValue)"),
+                                meaningsVisible: meaningsVisible)
+                        }
                         SecondaryButton(title: "استمع للنموذج أولًا", symbol: "speaker.wave.2.fill") {
                             speech.speakNaturally(test.passageEN)
                         }
@@ -65,8 +85,15 @@ struct LevelTestView: View {
                             .font(.headline).foregroundStyle(Theme.navy)
                         ForEach(Array(test.questions.enumerated()), id: \.offset) { index, question in
                             VStack(alignment: .leading, spacing: 8) {
-                                EnglishText(text: "\(index + 1). \(question.questionEN)",
-                                            font: .body.weight(.semibold))
+                                Text("السؤال \(index + 1) — اضغط أي كلمة لتعرف معناها وتُحفظ في كلماتك")
+                                    .font(.caption).foregroundStyle(Theme.muted)
+                                TappableSentence(
+                                    sentence: question.questionEN,
+                                    context: WordContext.make(
+                                        sentenceEN: question.questionEN,
+                                        level: level,
+                                        sourceTitle: "سؤال فهم في اختبار \(level.rawValue)"),
+                                    font: .body.weight(.semibold))
                                 ForEach(Array(question.optionsEN.enumerated()), id: \.offset) { optIndex, option in
                                     Button {
                                         answers[index] = optIndex

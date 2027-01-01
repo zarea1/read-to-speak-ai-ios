@@ -82,7 +82,15 @@ struct PronunciationView: View {
                         Text("تدرّبت \(count) مرة").font(.caption).foregroundStyle(Theme.navy)
                     }
                 }
-                EnglishText(text: drill.promptEN, font: .body.weight(.semibold))
+                SentenceBlock(
+                    sentence: drill.promptEN,
+                    meaningAR: SentenceMeanings.drills[drill.id],
+                    context: WordContext.make(
+                        sentenceEN: drill.promptEN,
+                        sentenceAR: SentenceMeanings.drills[drill.id] ?? "",
+                        level: store.currentLevel,
+                        sourceTitle: "تمرين نطق: \(drill.titleAR)"),
+                    font: .body.weight(.semibold))
                 Text(drill.tipAR).font(.subheadline).foregroundStyle(Theme.muted)
                 HStack(spacing: 8) {
                     SecondaryButton(title: "بطيء", symbol: "tortoise.fill") { speech.speakSlowly(drill.promptEN) }
@@ -212,10 +220,14 @@ struct PronunciationView: View {
                     ForEach(store.repeatedErrors.prefix(8), id: \.word) { item in
                         HStack {
                             Button { speech.speakSlowly(item.word) } label: {
-                                Label(item.word, systemImage: "speaker.wave.2.fill")
-                                    .font(.body.weight(.semibold))
-                                    .environment(\.layoutDirection, .leftToRight)
+                                Image(systemName: "speaker.wave.2.fill")
+                                    .foregroundStyle(Theme.navy)
                             }
+                            WordChipButton(word: item.word,
+                                           context: WordContext.make(
+                                            sentenceEN: "",
+                                            level: store.currentLevel,
+                                            sourceTitle: "خطأ متكرر في القراءة"))
                             Spacer()
                             Text("\(item.count) مرة").font(.caption).foregroundStyle(Theme.danger)
                         }
@@ -239,6 +251,7 @@ struct ConversationView: View {
     @State private var isTranscribing = false
     @State private var partialText = ""
     @State private var voiceError: String? = nil
+    @State private var askRequest: WordTapRequest? = nil
 
     private var usesServer: Bool {
         aiServerURL.trimmingCharacters(in: .whitespaces).hasPrefix("https://")
@@ -345,6 +358,9 @@ struct ConversationView: View {
                 speech.stop()
                 if recorder.isRecording { recorder.stopRecording() }
             }
+            .sheet(item: $askRequest) { item in
+                WordAskSheet(context: item.context)
+            }
         }
     }
 
@@ -371,8 +387,18 @@ struct ConversationView: View {
                 Text("اكتب أو سجّل صوتك. ستحصل على رد وسؤال متابعة، وتصحيح عند وجود خطأ شائع. جرّب أحد هذه البدايات:")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 ForEach(starters, id: \.self) { starter in
-                    Button { draft = starter } label: {
-                        EnglishText(text: starter, font: .subheadline.weight(.semibold), color: Theme.navy)
+                    VStack(alignment: .leading, spacing: 4) {
+                        SentenceBlock(
+                            sentence: starter,
+                            meaningAR: SentenceMeanings.starters[starter],
+                            context: WordContext.make(
+                                sentenceEN: starter,
+                                sentenceAR: SentenceMeanings.starters[starter] ?? "",
+                                level: store.currentLevel,
+                                sourceTitle: "بداية محادثة"),
+                            font: .subheadline.weight(.semibold), color: Theme.navy)
+                        Button("استخدم هذه البداية") { draft = starter }
+                            .font(.caption.bold()).foregroundStyle(Theme.navy)
                     }
                 }
                 Text("مستواك الحالي: \(store.currentLevel.rawValue) — \(store.currentLevel.titleAR)")
@@ -416,8 +442,18 @@ struct ConversationView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if message.role == .assistant {
-                Text(message.isLocalFallback ? "رد محلي على الجهاز" : "رد خادم AI")
-                    .font(.caption2).foregroundStyle(Theme.muted)
+                HStack(spacing: 12) {
+                    Text(message.isLocalFallback ? "رد محلي على الجهاز" : "رد خادم AI")
+                        .font(.caption2).foregroundStyle(Theme.muted)
+                    Button {
+                        askContext = WordContext.make(
+                            sentenceEN: message.text, level: store.currentLevel,
+                            sourceTitle: "محادثة")
+                    } label: {
+                        Label("أضف كلمة لا أعرفها", systemImage: "plus.circle")
+                            .font(.caption.bold()).foregroundStyle(Theme.navy)
+                    }
+                }
             }
         }
         .padding(12)
