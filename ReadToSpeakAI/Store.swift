@@ -455,7 +455,7 @@ final class ProgressStore: ObservableObject {
         streakDays.insert(Self.dayString(Date()))
     }
 
-    static func dayString(_ date: Date) -> String {
+    nonisolated static func dayString(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
