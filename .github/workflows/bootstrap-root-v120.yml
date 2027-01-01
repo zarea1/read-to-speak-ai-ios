@@ -1,0 +1,39 @@
+name: Bootstrap root v1.2.0
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/bootstrap-root-v120.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Move package contents to repository root
+        run: |
+          set -euo pipefail
+          test -d read-to-speak-ai-ios
+          find read-to-speak-ai-ios -type f | sort
+          cp -a read-to-speak-ai-ios/. .
+          rm -rf read-to-speak-ai-ios __MACOSX
+          rm -f .github/workflows/bootstrap-root-v120.yml ReadToSpeakAI-iOS-v1.2.0-build3-source.zip
+          echo "--- root ---"
+          ls -la
+          echo "--- version markers ---"
+          grep -RInE "MARKETING_VERSION|CURRENT_PROJECT_VERSION|PRODUCT_BUNDLE_IDENTIFIER|1\.2\.0|com\.ahmed\.readtospeakai" project.yml ReadToSpeakAI .github/workflows/build-unsigned-ipa.yml 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git diff --cached --stat
+          git commit -m "Move Read to Speak AI iOS v1.2.0 build 3 to repository root"
+          git push origin HEAD:main
