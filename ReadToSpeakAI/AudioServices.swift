@@ -18,8 +18,7 @@ final class AudioSessionCoordinator: ObservableObject {
     @Published var isRecordingActive = false
     @Published var noticeAR: String? = nil
 
-    private override init() {
-        super.init()
+    private  init() {
         let center = NotificationCenter.default
         center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification,
                            object: nil, queue: .main) { [weak self] _ in
