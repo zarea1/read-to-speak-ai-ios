@@ -1,0 +1,40 @@
+name: Unpack source package (temporary)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unpack v1.1.0 build 2 over main
+        run: |
+          set -euo pipefail
+          ZIP="ReadToSpeakAI-iOS-v1.1.0-build2-source.zip"
+          test -f "$ZIP"
+          rm -rf /tmp/pkg
+          mkdir -p /tmp/pkg
+          unzip -q "$ZIP" -d /tmp/pkg
+          rm -rf /tmp/pkg/__MACOSX
+          find /tmp/pkg -name .DS_Store -delete
+          test -f /tmp/pkg/project.yml
+          test -f /tmp/pkg/.github/workflows/build-unsigned-ipa.yml
+          test -f /tmp/pkg/CHANGELOG.md
+          grep -R -q "1.1.0" /tmp/pkg/project.yml /tmp/pkg/.github/workflows/build-unsigned-ipa.yml
+          grep -R -q "com.ahmed.readtospeakai" /tmp/pkg/project.yml
+          echo "Package contents:"
+          find /tmp/pkg -type f | sort
+          rsync -a --delete --exclude '.git' --exclude "$ZIP" /tmp/pkg/ ./
+          rm -f "$ZIP" .github/workflows/unpack-source-tmp.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Update to Read to Speak AI iOS v1.1.0 build 2"
+          git push origin HEAD:main
