@@ -213,7 +213,7 @@ struct ScenePlayerView: View {
                             Text(token)
                                 .font(.title3.weight(.semibold))
                                 .foregroundStyle(index == highlightedWord
-                                                 ? .white : Theme.ink)
+                                                 ? Theme.onPrimary : Theme.ink)
                                 .underline(true,
                                            color: Theme.primary.opacity(0.35))
                                 .padding(.horizontal, 4)

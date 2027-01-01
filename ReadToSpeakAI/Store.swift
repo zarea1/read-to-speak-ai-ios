@@ -45,6 +45,11 @@ final class ProgressStore: ObservableObject {
     /// كلمات اللغة النشطة فقط — كلمات اللغة الأخرى في حالتها المنفصلة.
     @Published var personalWords: [PersonalWord] = [] { didSet { save() } }
     @Published var importMessage: String? = nil
+    /// v1.5.0 pilot progress: additive only, separate key, never
+    /// touches the existing progress export or its key.
+    @Published var pilotLessons: [String: PilotLessonProgress] = [:] {
+        didSet { savePilotLessons() }
+    }
 
     private let defaults = UserDefaults.standard
     private enum Keys {
@@ -52,6 +57,7 @@ final class ProgressStore: ObservableObject {
         static let progress = "rts.progressExport.v1"   // نفس مفتاح v1.0 حتى لا يضيع التقدم
         static let recognitionLocale = "rts.recognitionLocale"
         static let selectedLanguage = "rts.selectedLanguage"
+        static let pilotLessons = "rts.pilotLessons.v1"
     }
     private var inactiveStates: [LearningLanguage: LanguageProgress] = [:]
     private var loading = true
@@ -90,6 +96,11 @@ final class ProgressStore: ObservableObject {
         inactiveStates = states.filter { $0.key != initialLanguage }
         loadState(states[initialLanguage] ?? .empty(for: initialLanguage),
                   language: initialLanguage)
+        if let data = UserDefaults.standard.data(forKey: Keys.pilotLessons),
+           let decoded = try? JSONDecoder().decode(
+               [String: PilotLessonProgress].self, from: data) {
+            pilotLessons = decoded
+        }
         loading = false
     }
 
@@ -372,6 +383,66 @@ final class ProgressStore: ObservableObject {
         markToday()
     }
 
+    // MARK: Market pilot (additive v1.5.0 state)
+
+    private func savePilotLessons() {
+        guard !loading else { return }
+        if let data = try? JSONEncoder().encode(pilotLessons) {
+            defaults.set(data, forKey: Keys.pilotLessons)
+        }
+    }
+
+    func pilotProgress(lessonID: String) -> PilotLessonProgress {
+        pilotLessons[lessonID] ?? PilotLessonProgress()
+    }
+
+    func setPilotCurrentStep(_ step: LessonStep, lessonID: String) {
+        var progress = pilotProgress(lessonID: lessonID)
+        progress.currentStep = step.rawValue
+        progress.lastStudied = Date()
+        pilotLessons[lessonID] = progress
+    }
+
+    func completePilotStep(_ step: LessonStep, lessonID: String) {
+        var progress = pilotProgress(lessonID: lessonID)
+        if !progress.completedSteps.contains(step.rawValue) {
+            progress.completedSteps.append(step.rawValue)
+            progress.completedSteps.sort()
+        }
+        progress.currentStep = min(step.rawValue + 1,
+                                   LessonStep.allCases.count - 1)
+        progress.lastStudied = Date()
+        pilotLessons[lessonID] = progress
+        markToday()
+    }
+
+    func answerPilotPause(questionID: String, choiceID: String,
+                          lessonID: String) {
+        var progress = pilotProgress(lessonID: lessonID)
+        progress.answeredPauseQuestions[questionID] = choiceID
+        progress.lastStudied = Date()
+        pilotLessons[lessonID] = progress
+    }
+
+    func togglePilotKnownWord(wordID: String, lessonID: String) {
+        var progress = pilotProgress(lessonID: lessonID)
+        if progress.knownWordIDs.contains(wordID) {
+            progress.knownWordIDs.removeAll { $0 == wordID }
+        } else {
+            progress.knownWordIDs.append(wordID)
+        }
+        pilotLessons[lessonID] = progress
+    }
+
+    func recordPilotAnalysis(_ analysis: SpeechAnalysis, lessonID: String) {
+        var progress = pilotProgress(lessonID: lessonID)
+        progress.attempts += 1
+        progress.bestAccuracy = max(progress.bestAccuracy, analysis.accuracy)
+        progress.lastStudied = Date()
+        pilotLessons[lessonID] = progress
+        markToday()
+    }
+
     func recordAnalysis(_ analysis: SpeechAnalysis, unit: LearningUnit) {
         var p = progress(for: unit)
         p.attempts += 1
@@ -455,7 +526,7 @@ final class ProgressStore: ObservableObject {
         streakDays.insert(Self.dayString(Date()))
     }
 
-    nonisolated static func dayString(_ date: Date) -> String {
+    static func dayString(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")

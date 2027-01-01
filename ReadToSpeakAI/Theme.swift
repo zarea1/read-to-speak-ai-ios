@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// هوية Read to Speak AI (v1.4.0) — موحّدة مع الموقع المنشور:
 /// بترولي عميق #0B4F5C ودرجاته #07333D/#0E6B7A/#E1EEF0 على عاجي
@@ -9,24 +10,37 @@ import SwiftUI
 /// كتاب مفتوح عاجي وأعمدة صوت ذهبية/بترولية على مربع بترولي داكن
 /// — «اقرأ فتتحدث» في علامة واحدة.
 enum Theme {
-    static let primary = Color(red: 11 / 255, green: 79 / 255, blue: 92 / 255)     // #0B4F5C الأساسي الوحيد
-    static let primaryDark = Color(red: 7 / 255, green: 51 / 255, blue: 61 / 255)  // #07333D مربع اللوجو والعناوين الداكنة
-    static let primaryLight = Color(red: 14 / 255, green: 107 / 255, blue: 122 / 255) // #0E6B7A درجة وسيطة
-    static let primarySurface = Color(red: 225 / 255, green: 238 / 255, blue: 240 / 255) // #E1EEF0 سطح بترولي فاتح
-    static let background = Color(red: 250 / 255, green: 247 / 255, blue: 240 / 255) // #FAF7F0 عاجي دافئ
+    /// Adaptive colour: light identity unchanged (#0B4F5C on #FAF7F0),
+    /// dark mode uses the same petrol accent lightened for contrast on
+    /// a deep petrol-charcoal background. One accent in both modes.
+    private static func adaptive(light: (Double, Double, Double),
+                                 dark: (Double, Double, Double)) -> Color {
+        Color(uiColor: UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: rgb.0 / 255, green: rgb.1 / 255,
+                           blue: rgb.2 / 255, alpha: 1)
+        })
+    }
+    static let primary = adaptive(light: (11, 79, 92), dark: (94, 184, 198))     // #0B4F5C الأساسي الوحيد
+    static let primaryDark = adaptive(light: (7, 51, 61), dark: (7, 51, 61))  // #07333D مربع اللوجو
+    static let primaryLight = adaptive(light: (14, 107, 122), dark: (120, 205, 218)) // #0E6B7A
+    static let primarySurface = adaptive(light: (225, 238, 240), dark: (18, 58, 66)) // #E1EEF0
+    static let background = adaptive(light: (250, 247, 240), dark: (13, 27, 31)) // #FAF7F0 عاجي دافئ
     /// اسم قديم للخلفية/الحقول الداخلية، يبقى متوافقًا مع كل الشاشات
     static let ivory = background
-    static let card = Color.white
-    static let surfaceMuted = Color(red: 240 / 255, green: 235 / 255, blue: 224 / 255) // #F0EBE0 رمادي دافئ
-    static let line = Color(red: 226 / 255, green: 220 / 255, blue: 207 / 255)     // #E2DCCF حد دافئ
-    static let ink = Color(red: 23 / 255, green: 38 / 255, blue: 45 / 255)         // #17262D
-    static let muted = Color(red: 95 / 255, green: 110 / 255, blue: 117 / 255)     // #5F6E75
+    static let card = adaptive(light: (255, 255, 255), dark: (22, 42, 47))
+    static let surfaceMuted = adaptive(light: (240, 235, 224), dark: (30, 52, 57)) // #F0EBE0
+    static let line = adaptive(light: (226, 220, 207), dark: (48, 74, 80))     // #E2DCCF
+    static let ink = adaptive(light: (23, 38, 45), dark: (238, 244, 242))         // #17262D
+    static let muted = adaptive(light: (95, 110, 117), dark: (168, 186, 190))     // #5F6E75
     /// الذهبي داخل اللوجو فقط — لا يُستخدم في أي سطح أو نص أو زر
     static let logoGold = Color(red: 201 / 255, green: 162 / 255, blue: 39 / 255)  // #C9A227
-    static let success = Color(red: 23 / 255, green: 114 / 255, blue: 69 / 255) // وظيفي: صحيح
-    static let danger = Color(red: 180 / 255, green: 35 / 255, blue: 24 / 255)  // وظيفي: خطأ/تسجيل
-    static let dangerSurface = Color(red: 253 / 255, green: 240 / 255, blue: 239 / 255)
-    static let successSurface = Color(red: 231 / 255, green: 243 / 255, blue: 236 / 255)
+    static let success = adaptive(light: (23, 114, 69), dark: (92, 199, 141))
+    static let danger = adaptive(light: (180, 35, 24), dark: (255, 138, 122))
+    static let dangerSurface = adaptive(light: (253, 240, 239), dark: (66, 30, 28))
+    static let successSurface = adaptive(light: (231, 243, 236), dark: (20, 58, 40))
+    /// Text/icon colour on a filled primary surface in either mode.
+    static let onPrimary = adaptive(light: (255, 255, 255), dark: (7, 38, 45))
 
     /// سلّم مسافات واحد لكل الشاشات: 4 / 8 / 12 / 16
     enum Space {
@@ -42,7 +56,7 @@ enum Theme {
     }
     /// ارتفاع لمس أدنى موحّد للأزرار والحقول
     static let controlHeight: CGFloat = 52
-    static let chipHeight: CGFloat = 40
+    static let chipHeight: CGFloat = 44
 }
 
 // MARK: - الشعار
@@ -307,7 +321,7 @@ struct PrimaryLinkLabel: View {
         }
         .frame(maxWidth: .infinity, minHeight: Theme.controlHeight)
         .padding(.horizontal, Theme.Space.inner)
-        .foregroundStyle(.white)
+        .foregroundStyle(Theme.onPrimary)
         .background(enabled ? Theme.primary : Theme.muted.opacity(0.45))
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.inner, style: .continuous))
@@ -365,7 +379,7 @@ struct ChoiceChip: View {
             }
             .padding(.horizontal, Theme.Space.inner)
             .frame(minHeight: Theme.chipHeight)
-            .foregroundStyle(selected ? .white : Theme.primary)
+            .foregroundStyle(selected ? Theme.onPrimary : Theme.primary)
             .background(selected ? Theme.primary : Theme.surfaceMuted)
             .clipShape(Capsule())
             .contentShape(Capsule())
@@ -386,7 +400,7 @@ struct IconButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
-                .foregroundStyle(filled ? .white : (danger ? Theme.danger : Theme.primary))
+                .foregroundStyle(filled ? Theme.onPrimary : (danger ? Theme.danger : Theme.primary))
                 .frame(width: 44, height: 44)
                 .background(filled ? Theme.primary : Theme.primarySurface)
                 .clipShape(Circle())

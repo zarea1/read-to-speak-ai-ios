@@ -35,7 +35,10 @@ for rel in [
     "ReadToSpeakAI/SentenceMeanings.swift", "ReadToSpeakAI/SentenceViews.swift",
     "ReadToSpeakAI/WordBank.swift", "ReadToSpeakAI/WordBankViews.swift",
     "ReadToSpeakAI/SpanishContent.swift", "ReadToSpeakAI/Scenes.swift",
-    "ReadToSpeakAI/ScenePlayerView.swift",
+    "ReadToSpeakAI/ScenePlayerView.swift", "ReadToSpeakAI/LessonModels.swift",
+    "ReadToSpeakAI/MarketLessonView.swift",
+    "ReadToSpeakAI/Resources/Lessons/market.json", "docs/MARKET-PILOT.md",
+    "scripts/test_market_pilot.py",
     "scripts/test_wordbank.py", "scripts/test_languages.py",
     "scripts/test_analyzer.py", "scripts/test_sync.py", "docs/SYNC.md",
     "CHANGELOG.md",
@@ -54,15 +57,16 @@ for rel in [
 # project.yml: هوية وإصدار وأذونات
 yml = (ROOT / "project.yml").read_text(encoding="utf-8")
 check("com.ahmed.readtospeakai" in yml, "bundle id com.ahmed.readtospeakai")
-check('MARKETING_VERSION: "1.4.0"' in yml, "marketing version 1.4.0")
-check('CURRENT_PROJECT_VERSION: "5"' in yml, "build 5")
+check('MARKETING_VERSION: "1.5.0"' in yml, "marketing version 1.5.0")
+check('CURRENT_PROJECT_VERSION: "6"' in yml, "build 6")
 check("NSMicrophoneUsageDescription" in yml, "microphone usage description")
 check("NSSpeechRecognitionUsageDescription" in yml, "speech recognition usage description")
 
 # workflow
 wf = (ROOT / ".github/workflows/build-unsigned-ipa.yml").read_text(encoding="utf-8")
 check("macos-" in wf, "workflow runs on macOS")
-check("ReadToSpeakAI-v1.4.0-build5-unsigned.ipa" in wf, "IPA name ReadToSpeakAI-v1.4.0-build5-unsigned.ipa")
+check("ReadToSpeakAI-v1.5.0-build6-unsigned.ipa" in wf, "IPA name ReadToSpeakAI-v1.5.0-build6-unsigned.ipa")
+check("test_market_pilot.py" in wf and "market.json" in wf, "workflow runs pilot tests and checks market.json in IPA")
 check("test_wordbank.py" in wf and "test_languages.py" in wf, "workflow runs word-bank + language tests")
 check("upload-artifact" in wf, "workflow uploads artifact")
 check("CODE_SIGNING_ALLOWED=NO" in wf, "unsigned build")
@@ -106,10 +110,13 @@ for token in ["canDosAR", "grammarAR", "pronunciationAR", "writingAR",
               "listeningFocusAR", "readingFocusAR", "speakingFocusAR", "masteryAR"]:
     check(curriculum.count(token) >= 7, f"curriculum {token} per level")
 
-# خطوات الوحدة الست والتبويبات الخمسة
+# خطوات الوحدة الست القديمة والتبويبات الأربعة (v1.5.0)
 views = (ROOT / "ReadToSpeakAI/Views.swift").read_text(encoding="utf-8")
-for tab in ["اليوم", "المسار", "النطق", "المحادثة", "تقدمي"]:
+check(views.count(".tabItem") == 4, "exactly 4 tabs")
+for tab in ["اليوم", "المسار", "كلماتي", "تقدمي"]:
     check(tab in views, f"tab {tab}")
+check("PronunciationView()" in views and "ConversationView()" in views,
+      "pronunciation/conversation kept inside Progress")
 for step in ["Listen", "Shadow", "Read aloud", "Active Vocabulary", "Speak", "Review"]:
     check(step in views, f"unit step {step}")
 
@@ -147,7 +154,7 @@ for token in ["flexibleData", "completed_steps", "normalizedScore",
 views_all = read("ReadToSpeakAI/Views.swift") + read("ReadToSpeakAI/UnitView.swift")
 check("/ 42" not in views_all and "42 وحدة" not in views_all,
       "no hardcoded 42-unit counts in views")
-check("1.4.0 (بناء 5)" in views_all, "about shows 1.4.0 build 5")
+check("1.5.0 (بناء 6)" in views_all, "about shows 1.5.0 build 6")
 
 
 # معاني الجمل: كل جملة تدريب لها معنى عربي بعدد مطابق
@@ -208,7 +215,8 @@ check("api_key" not in wordbank.lower() and "sk-" not in wordbank,
 # قواعد التصميم الصارمة: لون أساسي واحد + رمادي، بلا تدرّج/مائل/شارات تسويقية
 ui_files = ["Theme.swift", "Views.swift", "UnitView.swift", "PracticeViews.swift",
             "RecordingViews.swift", "LevelTestView.swift", "ReadToSpeakAIApp.swift",
-            "SentenceViews.swift", "WordBankViews.swift", "ScenePlayerView.swift"]
+            "SentenceViews.swift", "WordBankViews.swift", "ScenePlayerView.swift",
+            "LessonModels.swift", "MarketLessonView.swift"]
 ui = "".join(read(f"ReadToSpeakAI/{name}") for name in ui_files)
 for banned in ["Gradient", ".italic", "smallCaps", "sparkles", "star.fill",
                "AI-powered", "Theme.turquoise", "Theme.gold", "navySoft", "Theme.navy",
@@ -249,11 +257,12 @@ for token in ["LogoMark", "LogoTile", "BrandTitle", "SplashView",
               "SectionHeader", "ChoiceChip", "IconButton", "EmptyStateView",
               "ErrorBanner", "MetricRow", "ProgressTrack", "appField"]:
     check(token in ui, f"design system: {token}")
-check(ui.count("brandToolbar(") >= 5,
+check(ui.count("brandToolbar(") >= 4,
       f"design: brand header on main tabs (found {ui.count('brandToolbar(')})")
 check("UILaunchScreen" in yml and "LogoMark" in yml and "LaunchBackground" in yml,
       "design: launch screen carries the logo")
-check("preferredColorScheme(.light)" in ui, "design: fixed light identity")
+check("preferredColorScheme(.light)" not in ui, "design: dark mode supported")
+check("userInterfaceStyle == .dark" in ui, "design: adaptive dark colours")
 check("askContext" not in ui, "no undefined askContext (conversation word button)")
 check(".caption2" not in ui, "design: no 11pt caption2 essential text")
 check("suffix(56)" in ui, "recording waveform fits screen width")
@@ -281,8 +290,8 @@ for token in ["enum LearningLanguage", "case english", "case spanish",
               "es-ES", "es-MX", "en-US", "en-GB", "struct LanguageProgress",
               "selectedLanguage", "totalUnitsByLanguage"]:
     check(token in models, f"language model {token}")
-check("var version: Int = 4" in models and '"1.4.0"' in models,
-      "sync export version 4 / appVersion 1.4.0")
+check("var version: Int = 4" in models and '"1.5.0"' in models,
+      "sync export version 4 / appVersion 1.5.0")
 scenes = read("ReadToSpeakAI/Scenes.swift")
 for token in ["SceneCatalog", "DialogueScene", "wordMeaning", "estimatedSeconds", "Lucía", "Diego",
               "Nora", "Karim"]:

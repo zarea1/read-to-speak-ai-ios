@@ -149,7 +149,7 @@ struct WordsView: View {
                             .font(.subheadline.weight(.bold))
                             .padding(.horizontal, Theme.Space.inner)
                             .frame(minHeight: Theme.controlHeight)
-                            .foregroundStyle(.white).background(Theme.primary)
+                            .foregroundStyle(Theme.onPrimary).background(Theme.primary)
                             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.inner,
                                                         style: .continuous))
                     }
@@ -911,7 +911,7 @@ struct FlashcardsView: View {
                                         .font(.subheadline.bold())
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 12)
-                                        .foregroundStyle(grade == .again ? .white : Theme.primary)
+                                        .foregroundStyle(grade == .again ? Theme.onPrimary : Theme.primary)
                                         .background(grade == .again
                                                     ? Theme.danger : Theme.surfaceMuted)
                                         .clipShape(RoundedRectangle(cornerRadius: 12,

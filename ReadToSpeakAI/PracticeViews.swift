@@ -476,12 +476,12 @@ struct ConversationView: View {
             if isUser { Spacer(minLength: 48) }
             VStack(alignment: .leading, spacing: Theme.Space.row) {
                 EnglishText(text: message.text, font: .body,
-                            color: isUser ? .white : Theme.ink)
+                            color: isUser ? Theme.onPrimary : Theme.ink)
                 if let correction = message.correction {
                     Divider()
                     Text("تصحيح: \(correction)")
                         .font(.caption)
-                        .foregroundStyle(isUser ? .white : Theme.danger)
+                        .foregroundStyle(isUser ? Theme.onPrimary : Theme.danger)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -538,7 +538,7 @@ struct ConversationView: View {
             } label: {
                 Image(systemName: recorder.isRecording ? "stop.fill" : "mic.fill")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onPrimary)
                     .frame(width: 52, height: 52)
                     .background(recorder.isRecording ? Theme.danger : Theme.primary)
                     .clipShape(Circle())
@@ -559,7 +559,7 @@ struct ConversationView: View {
             } label: {
                 Image(systemName: "paperplane.fill")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onPrimary)
                     .frame(width: 52, height: 52)
                     .background(canSend ? Theme.primary : Theme.muted.opacity(0.45))
                     .clipShape(Circle())

@@ -105,7 +105,7 @@ struct UnitView: View {
                         }
                         .frame(width: 74)
                         .padding(.vertical, 8)
-                        .foregroundStyle(step == item ? .white : Theme.primary)
+                        .foregroundStyle(step == item ? Theme.onPrimary : Theme.primary)
                         .background(step == item ? Theme.primary : Theme.card)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)

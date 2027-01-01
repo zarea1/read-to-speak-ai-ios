@@ -302,7 +302,7 @@ struct LanguageProgress: Codable, Equatable {
 struct ProgressExport: Codable {
     var app: String = "ReadToSpeakAI"
     var version: Int = 4
-    var appVersion: String = "1.4.0"
+    var appVersion: String = "1.5.0"
     var exportedAt: Date = Date()
     var currentLevel: String
     var units: [String: UnitProgress]

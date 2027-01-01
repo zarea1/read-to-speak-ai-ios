@@ -1,0 +1,526 @@
+{
+  "schemaVersion": 1,
+  "id": "en-a2-market-pilot",
+  "language": "en",
+  "level": "A2",
+  "unitOrder": 1,
+  "titleEN": "At the Market",
+  "titleAR": "في السوق",
+  "goalAR": "تشتري طعامًا من السوق، تسأل عن السعر، وتطلب كيسًا وتستلم الباقي بأدب.",
+  "estimatedMinutes": 5,
+  "characters": [
+    {
+      "id": "sara",
+      "nameEN": "Sara",
+      "nameAR": "سارة",
+      "roleEN": "shopper",
+      "roleAR": "المتسوقة",
+      "appearance": "Sara, a 30-year-old Egyptian woman with shoulder-length dark brown hair, warm brown eyes, wearing a teal blouse, dark trousers and a cream shoulder bag; same face, hairstyle and outfit in every shot"
+    },
+    {
+      "id": "omar",
+      "nameEN": "Omar",
+      "nameAR": "عمر",
+      "roleEN": "seller",
+      "roleAR": "البائع",
+      "appearance": "Omar, a 38-year-old Egyptian market seller with short black hair, a neatly trimmed beard, warm brown eyes, wearing a sand-coloured shirt and a dark green apron; same face, hairstyle and outfit in every shot"
+    }
+  ],
+  "cover": {
+    "assetName": "MarketCover",
+    "altAR": "سارة تشتري التفاح من عمر في سوق مفتوح",
+    "isPlaceholder": true,
+    "imagePrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. Sara, a 30-year-old Egyptian woman with shoulder-length dark brown hair, warm brown eyes, wearing a teal blouse, dark trousers and a cream shoulder bag; same face, hairstyle and outfit in every shot. Omar, a 38-year-old Egyptian market seller with short black hair, a neatly trimmed beard, warm brown eyes, wearing a sand-coloured shirt and a dark green apron; same face, hairstyle and outfit in every shot. Sara holds a woven basket at Omar's fruit stall and reaches for red apples while Omar smiles; bread and cheese are visible on the stall."
+  },
+  "video": {
+    "durationSeconds": 54,
+    "remoteURL": null,
+    "localFileName": "market.mp4",
+    "coverAssetName": "MarketCover",
+    "isPlaceholder": true,
+    "downloadNoteAR": "لا يوجد ملف فيديو حقيقي بعد. ضع رابط MP4 في remoteURL داخل market.json ليظهر زر التنزيل والتخزين دون إنترنت؛ حتى ذلك الحين يعمل البديل: صورة + صوت.",
+    "lines": [
+      {
+        "id": "line-01",
+        "speaker": "sara",
+        "textEN": "Good morning. How much are the apples?",
+        "textAR": "صباح الخير. كم سعر التفاح؟",
+        "start": 0,
+        "end": 4.5
+      },
+      {
+        "id": "line-02",
+        "speaker": "omar",
+        "textEN": "Good morning. They are two dollars a kilo.",
+        "textAR": "صباح الخير. سعره دولاران للكيلو.",
+        "start": 4.5,
+        "end": 9
+      },
+      {
+        "id": "line-03",
+        "speaker": "sara",
+        "textEN": "Can I have one kilo, please?",
+        "textAR": "هل يمكنني أخذ كيلو واحد، من فضلك؟",
+        "start": 9,
+        "end": 13
+      },
+      {
+        "id": "line-04",
+        "speaker": "omar",
+        "textEN": "Of course. Would you like anything else?",
+        "textAR": "بالطبع. هل تريدين شيئًا آخر؟",
+        "start": 13,
+        "end": 17.5
+      },
+      {
+        "id": "line-05",
+        "speaker": "sara",
+        "textEN": "Yes, I need some bread and cheese.",
+        "textAR": "نعم، أحتاج إلى بعض الخبز والجبن.",
+        "start": 17.5,
+        "end": 22
+      },
+      {
+        "id": "line-06",
+        "speaker": "omar",
+        "textEN": "The bread is fresh today. I will put everything in your basket.",
+        "textAR": "الخبز طازج اليوم. سأضع كل شيء في سلتك.",
+        "start": 22,
+        "end": 27.5
+      },
+      {
+        "id": "line-07",
+        "speaker": "sara",
+        "textEN": "Thank you. What is the total price?",
+        "textAR": "شكرًا لك. ما السعر الإجمالي؟",
+        "start": 27.5,
+        "end": 32
+      },
+      {
+        "id": "line-08",
+        "speaker": "omar",
+        "textEN": "The total is six dollars.",
+        "textAR": "الإجمالي ستة دولارات.",
+        "start": 32,
+        "end": 36
+      },
+      {
+        "id": "line-09",
+        "speaker": "sara",
+        "textEN": "Here is ten dollars. Can I have a bag, please?",
+        "textAR": "تفضل عشرة دولارات. هل يمكنني أخذ كيس، من فضلك؟",
+        "start": 36,
+        "end": 41.5
+      },
+      {
+        "id": "line-10",
+        "speaker": "omar",
+        "textEN": "Here is your bag and your change: four dollars.",
+        "textAR": "تفضلي الكيس والباقي: أربعة دولارات.",
+        "start": 41.5,
+        "end": 46.5
+      },
+      {
+        "id": "line-11",
+        "speaker": "sara",
+        "textEN": "Thank you very much. Have a nice day!",
+        "textAR": "شكرًا جزيلًا. أتمنى لك يومًا سعيدًا!",
+        "start": 46.5,
+        "end": 51
+      },
+      {
+        "id": "line-12",
+        "speaker": "omar",
+        "textEN": "You are welcome. See you soon!",
+        "textAR": "على الرحب والسعة. أراك قريبًا!",
+        "start": 51,
+        "end": 54
+      }
+    ],
+    "pauseQuestions": [
+      {
+        "id": "pause-1",
+        "atSeconds": 17.5,
+        "afterLineID": "line-04",
+        "promptEN": "Omar asks: “Would you like anything else?” What does Sara say?",
+        "promptAR": "يسأل عمر: هل تريدين شيئًا آخر؟ ماذا تقول سارة؟",
+        "choices": [
+          {
+            "id": "a",
+            "textEN": "Yes, I need some bread and cheese.",
+            "textAR": "نعم، أحتاج إلى بعض الخبز والجبن.",
+            "isCorrect": true,
+            "explanationAR": "صحيح: تجيب سارة بنعم ثم تذكر ما تحتاجه بأدب ووضوح."
+          },
+          {
+            "id": "b",
+            "textEN": "I am six dollars.",
+            "textAR": "أنا ستة دولارات.",
+            "isCorrect": false,
+            "explanationAR": "غير صحيح: I am تعني «أنا»، ولا تُستخدم لقول السعر. نقول: It is six dollars."
+          },
+          {
+            "id": "c",
+            "textEN": "How much are you?",
+            "textAR": "كم سعرك؟",
+            "isCorrect": false,
+            "explanationAR": "غير صحيح: هذا يسأل عن سعر الشخص نفسه، وهو غير مهذب وغير مناسب هنا."
+          }
+        ]
+      },
+      {
+        "id": "pause-2",
+        "atSeconds": 36,
+        "afterLineID": "line-08",
+        "promptEN": "The total is six dollars. Sara gives Omar ten dollars. How much change does she get?",
+        "promptAR": "الإجمالي ستة دولارات، وتعطي سارة عمر عشرة دولارات. كم يكون الباقي؟",
+        "choices": [
+          {
+            "id": "a",
+            "textEN": "Four dollars.",
+            "textAR": "أربعة دولارات.",
+            "isCorrect": true,
+            "explanationAR": "صحيح: عشرة ناقص ستة يساوي أربعة دولارات."
+          },
+          {
+            "id": "b",
+            "textEN": "Six dollars.",
+            "textAR": "ستة دولارات.",
+            "isCorrect": false,
+            "explanationAR": "غير صحيح: ستة دولارات هو السعر الإجمالي، وليس الباقي."
+          },
+          {
+            "id": "c",
+            "textEN": "Ten dollars.",
+            "textAR": "عشرة دولارات.",
+            "isCorrect": false,
+            "explanationAR": "غير صحيح: عشرة دولارات هو المبلغ الذي دفعته سارة قبل خصم السعر."
+          }
+        ]
+      }
+    ],
+    "shots": [
+      {
+        "id": "shot-01",
+        "start": 0,
+        "end": 4.5,
+        "descriptionEN": "Wide shot: Sara arrives at Omar's fruit stall and points to the apples.",
+        "videoPrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. Sara, a 30-year-old Egyptian woman with shoulder-length dark brown hair, warm brown eyes, wearing a teal blouse, dark trousers and a cream shoulder bag; same face, hairstyle and outfit in every shot. Omar, a 38-year-old Egyptian market seller with short black hair, a neatly trimmed beard, warm brown eyes, wearing a sand-coloured shirt and a dark green apron; same face, hairstyle and outfit in every shot. Sara stands at a fruit stall and points to a crate of red apples while Omar looks at her and smiles. The characters speak naturally to camera-safe eyelines; generate clean dialogue audio separately, no background music."
+      },
+      {
+        "id": "shot-02",
+        "start": 4.5,
+        "end": 9,
+        "descriptionEN": "Medium shot: Omar gestures to the apples and the scale.",
+        "videoPrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. Omar, a 38-year-old Egyptian market seller with short black hair, a neatly trimmed beard, warm brown eyes, wearing a sand-coloured shirt and a dark green apron; same face, hairstyle and outfit in every shot gestures toward red apples beside a market scale; Sara, a 30-year-old Egyptian woman with shoulder-length dark brown hair, warm brown eyes, wearing a teal blouse, dark trousers and a cream shoulder bag; same face, hairstyle and outfit in every shot listens. The characters speak naturally to camera-safe eyelines; generate clean dialogue audio separately, no background music."
+      },
+      {
+        "id": "shot-03",
+        "start": 9,
+        "end": 13,
+        "descriptionEN": "Close medium shot: Sara holds up one finger politely.",
+        "videoPrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. Sara, a 30-year-old Egyptian woman with shoulder-length dark brown hair, warm brown eyes, wearing a teal blouse, dark trousers and a cream shoulder bag; same face, hairstyle and outfit in every shot holds up one finger and smiles at Omar across the stall. The characters speak naturally to camera-safe eyelines; generate clean dialogue audio separately, no background music."
+      },
+      {
+        "id": "shot-04",
+        "start": 13,
+        "end": 17.5,
+        "descriptionEN": "Medium shot: Omar places apples on the scale and asks a question.",
+        "videoPrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. Omar, a 38-year-old Egyptian market seller with short black hair, a neatly trimmed beard, warm brown eyes, wearing a sand-coloured shirt and a dark green apron; same face, hairstyle and outfit in every shot places red apples on a market scale and looks toward Sara; Sara, a 30-year-old Egyptian woman with shoulder-length dark brown hair, warm brown eyes, wearing a teal blouse, dark trousers and a cream shoulder bag; same face, hairstyle and outfit in every shot watches. The characters speak naturally to camera-safe eyelines; generate clean dialogue audio separately, no background music."
+      },
+      {
+        "id": "shot-05",
+        "start": 17.5,
+        "end": 22,
+        "descriptionEN": "Medium shot: Sara points to bread and cheese on the next shelf.",
+        "videoPrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. Sara, a 30-year-old Egyptian woman with shoulder-length dark brown hair, warm brown eyes, wearing a teal blouse, dark trousers and a cream shoulder bag; same face, hairstyle and outfit in every shot points to a loaf of bread and a wedge of cheese on a market shelf; Omar, a 38-year-old Egyptian market seller with short black hair, a neatly trimmed beard, warm brown eyes, wearing a sand-coloured shirt and a dark green apron; same face, hairstyle and outfit in every shot turns to look. The characters speak naturally to camera-safe eyelines; generate clean dialogue audio separately, no background music."
+      },
+      {
+        "id": "shot-06",
+        "start": 22,
+        "end": 27.5,
+        "descriptionEN": "Close shot: Omar puts bread, cheese and apples into Sara's basket.",
+        "videoPrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. Omar, a 38-year-old Egyptian market seller with short black hair, a neatly trimmed beard, warm brown eyes, wearing a sand-coloured shirt and a dark green apron; same face, hairstyle and outfit in every shot's hands place bread, cheese and red apples into a woven basket held by Sara, a 30-year-old Egyptian woman with shoulder-length dark brown hair, warm brown eyes, wearing a teal blouse, dark trousers and a cream shoulder bag; same face, hairstyle and outfit in every shot. The characters speak naturally to camera-safe eyelines; generate clean dialogue audio separately, no background music."
+      },
+      {
+        "id": "shot-07",
+        "start": 27.5,
+        "end": 32,
+        "descriptionEN": "Medium two-shot: Sara asks about the total price.",
+        "videoPrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. Sara, a 30-year-old Egyptian woman with shoulder-length dark brown hair, warm brown eyes, wearing a teal blouse, dark trousers and a cream shoulder bag; same face, hairstyle and outfit in every shot holds her basket and asks Omar a question; Omar, a 38-year-old Egyptian market seller with short black hair, a neatly trimmed beard, warm brown eyes, wearing a sand-coloured shirt and a dark green apron; same face, hairstyle and outfit in every shot listens attentively. The characters speak naturally to camera-safe eyelines; generate clean dialogue audio separately, no background music."
+      },
+      {
+        "id": "shot-08",
+        "start": 32,
+        "end": 36,
+        "descriptionEN": "Medium shot: Omar answers and gestures to the basket.",
+        "videoPrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. Omar, a 38-year-old Egyptian market seller with short black hair, a neatly trimmed beard, warm brown eyes, wearing a sand-coloured shirt and a dark green apron; same face, hairstyle and outfit in every shot gestures to Sara's full basket while answering; Sara, a 30-year-old Egyptian woman with shoulder-length dark brown hair, warm brown eyes, wearing a teal blouse, dark trousers and a cream shoulder bag; same face, hairstyle and outfit in every shot nods. The characters speak naturally to camera-safe eyelines; generate clean dialogue audio separately, no background music."
+      },
+      {
+        "id": "shot-09",
+        "start": 36,
+        "end": 41.5,
+        "descriptionEN": "Close shot: Sara offers paper money and asks for a bag.",
+        "videoPrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. Sara, a 30-year-old Egyptian woman with shoulder-length dark brown hair, warm brown eyes, wearing a teal blouse, dark trousers and a cream shoulder bag; same face, hairstyle and outfit in every shot's hand offers plain unmarked paper money to Omar; a plain reusable bag rests on the counter, no currency markings. The characters speak naturally to camera-safe eyelines; generate clean dialogue audio separately, no background music."
+      },
+      {
+        "id": "shot-10",
+        "start": 41.5,
+        "end": 46.5,
+        "descriptionEN": "Close shot: Omar returns a bag and coins as change.",
+        "videoPrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. Omar, a 38-year-old Egyptian market seller with short black hair, a neatly trimmed beard, warm brown eyes, wearing a sand-coloured shirt and a dark green apron; same face, hairstyle and outfit in every shot hands Sara a plain reusable bag and four plain gold coins; Sara, a 30-year-old Egyptian woman with shoulder-length dark brown hair, warm brown eyes, wearing a teal blouse, dark trousers and a cream shoulder bag; same face, hairstyle and outfit in every shot receives them with a smile. The characters speak naturally to camera-safe eyelines; generate clean dialogue audio separately, no background music."
+      },
+      {
+        "id": "shot-11",
+        "start": 46.5,
+        "end": 51,
+        "descriptionEN": "Medium two-shot: Sara thanks Omar and waves goodbye.",
+        "videoPrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. Sara, a 30-year-old Egyptian woman with shoulder-length dark brown hair, warm brown eyes, wearing a teal blouse, dark trousers and a cream shoulder bag; same face, hairstyle and outfit in every shot holds her shopping bag and waves goodbye to Omar at the market stall. The characters speak naturally to camera-safe eyelines; generate clean dialogue audio separately, no background music."
+      },
+      {
+        "id": "shot-12",
+        "start": 51,
+        "end": 54,
+        "descriptionEN": "Wide shot: Omar waves as Sara walks away from the stall.",
+        "videoPrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. Omar, a 38-year-old Egyptian market seller with short black hair, a neatly trimmed beard, warm brown eyes, wearing a sand-coloured shirt and a dark green apron; same face, hairstyle and outfit in every shot waves from behind his fruit stall while Sara, a 30-year-old Egyptian woman with shoulder-length dark brown hair, warm brown eyes, wearing a teal blouse, dark trousers and a cream shoulder bag; same face, hairstyle and outfit in every shot walks away carrying her shopping bag. The characters speak naturally to camera-safe eyelines; generate clean dialogue audio separately, no background music."
+      }
+    ]
+  },
+  "words": [
+    {
+      "id": "apple",
+      "word": "apple",
+      "meaningAR": "تفاح",
+      "ipa": "/ˈæp.əl/",
+      "partOfSpeechEN": "noun",
+      "exampleEN": "I eat an apple every day.",
+      "exampleAR": "آكل تفاحة كل يوم.",
+      "isConcrete": true,
+      "picture": {
+        "assetName": "MarketApple",
+        "altAR": "تفاح",
+        "isPlaceholder": true,
+        "imagePrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. a single fresh red apple with a green leaf on a plain warm ivory background, centred, soft natural light. One object only, no people, no words, no letters, no numbers."
+      }
+    },
+    {
+      "id": "kilo",
+      "word": "kilo",
+      "meaningAR": "كيلو",
+      "ipa": "/ˈkiː.ləʊ/",
+      "partOfSpeechEN": "noun",
+      "exampleEN": "I would like one kilo of apples.",
+      "exampleAR": "أريد كيلو واحدًا من التفاح.",
+      "isConcrete": true,
+      "picture": {
+        "assetName": "MarketKilo",
+        "altAR": "كيلو",
+        "isPlaceholder": true,
+        "imagePrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. a simple market weighing scale holding red apples, plain warm ivory background, no numbers and no dial markings. One object only, no people, no words, no letters, no numbers."
+      }
+    },
+    {
+      "id": "bread",
+      "word": "bread",
+      "meaningAR": "خبز",
+      "ipa": "/bred/",
+      "partOfSpeechEN": "noun",
+      "exampleEN": "The bread is fresh today.",
+      "exampleAR": "الخبز طازج اليوم.",
+      "isConcrete": true,
+      "picture": {
+        "assetName": "MarketBread",
+        "altAR": "خبز",
+        "isPlaceholder": true,
+        "imagePrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. one golden loaf of bread on a wooden board, plain warm ivory background, soft natural light. One object only, no people, no words, no letters, no numbers."
+      }
+    },
+    {
+      "id": "cheese",
+      "word": "cheese",
+      "meaningAR": "جبن",
+      "ipa": "/tʃiːz/",
+      "partOfSpeechEN": "noun",
+      "exampleEN": "I need some cheese, please.",
+      "exampleAR": "أحتاج إلى بعض الجبن، من فضلك.",
+      "isConcrete": true,
+      "picture": {
+        "assetName": "MarketCheese",
+        "altAR": "جبن",
+        "isPlaceholder": true,
+        "imagePrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. a pale yellow wedge of cheese with a few round holes on a small plate, plain warm ivory background. One object only, no people, no words, no letters, no numbers."
+      }
+    },
+    {
+      "id": "basket",
+      "word": "basket",
+      "meaningAR": "سلة",
+      "ipa": "/ˈbɑː.skɪt/",
+      "partOfSpeechEN": "noun",
+      "exampleEN": "Put the apples in the basket.",
+      "exampleAR": "ضع التفاح في السلة.",
+      "isConcrete": true,
+      "picture": {
+        "assetName": "MarketBasket",
+        "altAR": "سلة",
+        "isPlaceholder": true,
+        "imagePrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. a woven shopping basket filled with apples and bread, plain warm ivory background. One object only, no people, no words, no letters, no numbers."
+      }
+    },
+    {
+      "id": "bag",
+      "word": "bag",
+      "meaningAR": "كيس",
+      "ipa": "/bæɡ/",
+      "partOfSpeechEN": "noun",
+      "exampleEN": "Can I have a bag, please?",
+      "exampleAR": "هل يمكنني أخذ كيس، من فضلك؟",
+      "isConcrete": true,
+      "picture": {
+        "assetName": "MarketBag",
+        "altAR": "كيس",
+        "isPlaceholder": true,
+        "imagePrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. one plain reusable shopping bag with handles, empty and upright, plain warm ivory background, no logo. One object only, no people, no words, no letters, no numbers."
+      }
+    },
+    {
+      "id": "price",
+      "word": "price",
+      "meaningAR": "سعر",
+      "ipa": "/praɪs/",
+      "partOfSpeechEN": "noun",
+      "exampleEN": "What is the total price?",
+      "exampleAR": "ما السعر الإجمالي؟",
+      "isConcrete": true,
+      "picture": {
+        "assetName": "MarketPrice",
+        "altAR": "سعر",
+        "isPlaceholder": true,
+        "imagePrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. a blank wooden price tag tied with string beside red apples, completely blank tag, plain warm ivory background. One object only, no people, no words, no letters, no numbers."
+      }
+    },
+    {
+      "id": "change",
+      "word": "change",
+      "meaningAR": "الباقي من النقود",
+      "ipa": "/tʃeɪndʒ/",
+      "partOfSpeechEN": "noun",
+      "exampleEN": "Here is your change.",
+      "exampleAR": "تفضل الباقي.",
+      "isConcrete": true,
+      "picture": {
+        "assetName": "MarketChange",
+        "altAR": "الباقي من النقود",
+        "isPlaceholder": true,
+        "imagePrompt": "Realistic live-action still/video frame, natural daylight in a clean open-air Egyptian market, one clear action only, vertical 9:16 composition, no on-screen text, no captions, no signs with words, no logos, no music. an open hand returning four plain gold coins, no coin markings, plain warm ivory background. One object only, no people, no words, no letters, no numbers."
+      }
+    }
+  ],
+  "glossary": {
+    "good": "جيد / صباح الخير في التحية",
+    "morning": "صباح",
+    "how": "كيف / كم",
+    "much": "كم / مقدار",
+    "are": "يكونون / سعرهم",
+    "the": "أل التعريف",
+    "apples": "تفاح",
+    "they": "هم / إنها",
+    "two": "اثنان",
+    "dollars": "دولارات",
+    "a": "واحد / لكل",
+    "kilo": "كيلو",
+    "can": "يمكن / هل يمكنني",
+    "i": "أنا",
+    "have": "آخذ / لديّ",
+    "one": "واحد",
+    "please": "من فضلك",
+    "of": "من",
+    "course": "بالطبع في عبارة Of course",
+    "would": "هل تودّ",
+    "you": "أنتَ / أنتِ",
+    "like": "يريد / يحب",
+    "anything": "أي شيء",
+    "else": "آخر",
+    "yes": "نعم",
+    "need": "أحتاج",
+    "some": "بعض",
+    "bread": "خبز",
+    "and": "و",
+    "cheese": "جبن",
+    "is": "يكون",
+    "fresh": "طازج",
+    "today": "اليوم",
+    "will": "سوف",
+    "put": "يضع",
+    "everything": "كل شيء",
+    "in": "في",
+    "your": "خاصتك",
+    "basket": "سلة",
+    "thank": "يشكر",
+    "what": "ما",
+    "total": "إجمالي",
+    "price": "سعر",
+    "six": "ستة",
+    "here": "هنا / تفضل",
+    "ten": "عشرة",
+    "bag": "كيس",
+    "change": "الباقي من النقود",
+    "four": "أربعة",
+    "very": "جدًا",
+    "nice": "سعيد / لطيف",
+    "day": "يوم",
+    "welcome": "على الرحب والسعة",
+    "see": "أرى / أراك",
+    "soon": "قريبًا"
+  },
+  "readAloud": {
+    "titleAR": "اقرأ حوار سارة وعمر بصوت عالٍ",
+    "textEN": "Good morning. How much are the apples? Good morning. They are two dollars a kilo. Can I have one kilo, please? Of course. Would you like anything else? Yes, I need some bread and cheese. The bread is fresh today. I will put everything in your basket. Thank you. What is the total price? The total is six dollars. Here is ten dollars. Can I have a bag, please? Here is your bag and your change: four dollars. Thank you very much. Have a nice day! You are welcome. See you soon!",
+    "textAR": "صباح الخير. كم سعر التفاح؟ صباح الخير. سعره دولاران للكيلو. هل يمكنني أخذ كيلو واحد، من فضلك؟ بالطبع. هل تريدين شيئًا آخر؟ نعم، أحتاج إلى بعض الخبز والجبن. الخبز طازج اليوم. سأضع كل شيء في سلتك. شكرًا لك. ما السعر الإجمالي؟ الإجمالي ستة دولارات. تفضل عشرة دولارات. هل يمكنني أخذ كيس، من فضلك؟ تفضلي الكيس والباقي: أربعة دولارات. شكرًا جزيلًا. أتمنى لك يومًا سعيدًا! على الرحب والسعة. أراك قريبًا!"
+  },
+  "speak": {
+    "promptEN": "You are Sara. Ask the price, buy one kilo of apples, ask for bread and cheese, then ask for a bag.",
+    "promptAR": "أنت سارة: اسأل عن السعر، اشترِ كيلو تفاح، اطلب خبزًا وجبنًا، ثم اطلب كيسًا.",
+    "rolePlayLines": [
+      {
+        "speaker": "sara",
+        "textEN": "Good morning. How much are the apples?",
+        "textAR": "صباح الخير. كم سعر التفاح؟"
+      },
+      {
+        "speaker": "sara",
+        "textEN": "Can I have one kilo, please?",
+        "textAR": "هل يمكنني أخذ كيلو واحد، من فضلك؟"
+      },
+      {
+        "speaker": "sara",
+        "textEN": "Yes, I need some bread and cheese.",
+        "textAR": "نعم، أحتاج إلى بعض الخبز والجبن."
+      },
+      {
+        "speaker": "sara",
+        "textEN": "Thank you. What is the total price?",
+        "textAR": "شكرًا لك. ما السعر الإجمالي؟"
+      },
+      {
+        "speaker": "sara",
+        "textEN": "Here is ten dollars. Can I have a bag, please?",
+        "textAR": "تفضل عشرة دولارات. هل يمكنني أخذ كيس، من فضلك؟"
+      },
+      {
+        "speaker": "sara",
+        "textEN": "Thank you very much. Have a nice day!",
+        "textAR": "شكرًا جزيلًا. أتمنى لك يومًا سعيدًا!"
+      }
+    ]
+  },
+  "review": {
+    "promptAR": "تذكّر الكلمات الثماني، ثم قل جملة شراء كاملة من عندك دون النظر إلى الترجمة.",
+    "checklistAR": [
+      "سألت عن السعر",
+      "طلبت كمية محددة",
+      "طلبت كيسًا بأدب",
+      "فهمت الإجمالي والباقي"
+    ]
+  }
+}

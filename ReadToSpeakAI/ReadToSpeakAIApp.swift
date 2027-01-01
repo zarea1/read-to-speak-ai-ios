@@ -24,8 +24,7 @@ struct ReadToSpeakAIApp: App {
                 }
             }
             .environment(\.layoutDirection, .rightToLeft)
-            // تصميم فاتح ثابت بهوية واحدة، لا يتغير مع وضع النظام الداكن
-            .preferredColorScheme(.light)
+            // الوضع الداكن مدعوم: نفس لون التمييز البترولي، أسطح داكنة
             .tint(Theme.primary)
             .task {
                 // الحركة الوحيدة في التطبيق: اختفاء شاشة البداية
@@ -41,13 +40,23 @@ struct ReadToSpeakAIApp: App {
     /// بترولية/رمادية دافئة، بنفس رموز Theme والموقع حتى لا
     /// يختلف إطار النظام عن الشاشات.
     private static func configureChrome() {
-        let primary = UIColor(red: 11 / 255, green: 79 / 255, blue: 92 / 255, alpha: 1) // #0B4F5C
-        let muted = UIColor(red: 95 / 255, green: 110 / 255, blue: 117 / 255, alpha: 1) // #5F6E75
-        let line = UIColor(red: 226 / 255, green: 220 / 255, blue: 207 / 255, alpha: 1) // #E2DCCF
+        func adaptive(_ light: (CGFloat, CGFloat, CGFloat),
+                      _ dark: (CGFloat, CGFloat, CGFloat)) -> UIColor {
+            UIColor { traits in
+                let rgb = traits.userInterfaceStyle == .dark ? dark : light
+                return UIColor(red: rgb.0 / 255, green: rgb.1 / 255,
+                               blue: rgb.2 / 255, alpha: 1)
+            }
+        }
+        let primary = adaptive((11, 79, 92), (94, 184, 198)) // #0B4F5C
+        let muted = adaptive((95, 110, 117), (168, 186, 190)) // #5F6E75
+        let line = adaptive((226, 220, 207), (48, 74, 80)) // #E2DCCF
+        let card = adaptive((255, 255, 255), (22, 42, 47))
+        let background = adaptive((250, 247, 240), (13, 27, 31)) // #FAF7F0
 
         let tab = UITabBarAppearance()
         tab.configureWithOpaqueBackground()
-        tab.backgroundColor = .white
+        tab.backgroundColor = card
         tab.shadowColor = line
         for item in [tab.stackedLayoutAppearance,
                      tab.inlineLayoutAppearance,
@@ -62,8 +71,7 @@ struct ReadToSpeakAIApp: App {
 
         let nav = UINavigationBarAppearance()
         nav.configureWithOpaqueBackground()
-        nav.backgroundColor = UIColor(red: 250 / 255, green: 247 / 255,
-                                      blue: 240 / 255, alpha: 1) // #FAF7F0
+nav.backgroundColor = background
         nav.shadowColor = line
         nav.titleTextAttributes = [.foregroundColor: primary]
         nav.largeTitleTextAttributes = [.foregroundColor: primary]

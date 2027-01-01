@@ -9,14 +9,19 @@ struct RootView: View {
         TabView {
             TodayView()
                 .tabItem { Label("اليوم", systemImage: "house.fill") }
+                .accessibilityLabel("تبويب اليوم")
             PathView()
                 .tabItem { Label("المسار", systemImage: "map.fill") }
-            PronunciationView()
-                .tabItem { Label("النطق", systemImage: "waveform") }
-            ConversationView()
-                .tabItem { Label("المحادثة", systemImage: "bubble.left.and.bubble.right.fill") }
+                .accessibilityLabel("تبويب المسار")
+            NavigationStack {
+                WordsView()
+                    .brandToolbar("كلماتي")
+            }
+            .tabItem { Label("كلماتي", systemImage: "text.book.closed.fill") }
+            .accessibilityLabel("تبويب كلماتي")
             ProgressViewTab()
                 .tabItem { Label("تقدمي", systemImage: "chart.bar.fill") }
+                .accessibilityLabel("تبويب تقدمي")
         }
         .onAppear { speech.setLanguage(store.selectedLanguage) }
         .onChange(of: store.selectedLanguage) { _, language in
@@ -70,7 +75,7 @@ struct LanguagePickerView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .foregroundStyle(selected ? .white : Theme.primary)
+            .foregroundStyle(selected ? Theme.onPrimary : Theme.primary)
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
             .background(selected ? Theme.primary : Theme.surfaceMuted)
@@ -97,7 +102,12 @@ struct TodayView: View {
                     header
                     LanguagePickerView()
                     levelPicker
-                    todayUnitCard
+                    if store.selectedLanguage == .english,
+                       let lesson = LessonCatalog.marketLesson() {
+                        MarketPilotCard(lesson: lesson)
+                    } else {
+                        todayUnitCard
+                    }
                     wordsCard
                     dueReviewCard
                     dailyDrillCard
@@ -120,13 +130,13 @@ struct TodayView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Read to Speak AI")
                             .font(.title3.weight(.bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.onPrimary)
                             .environment(\.layoutDirection, .leftToRight)
                         Text(store.selectedLanguage == .english
                              ? "تعلّم الإنجليزية بالقراءة بصوت عالٍ"
                              : "تعلّم الإسبانية بالقراءة بصوت عالٍ")
                             .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.85))
+                            .foregroundStyle(Theme.onPrimary.opacity(0.85))
                     }
                     Spacer(minLength: 0)
                 }
@@ -134,7 +144,7 @@ struct TodayView: View {
                      ? "للبالغين الذين يتعلمون الإنجليزية من مستوى A2 إلى C2: في كل وحدة تستمع إلى نص قصير، تقرأه بصوت عالٍ وتسجّل قراءتك، ثم يقارن التطبيق كلماتك بالنص ويوضح لك ما يحتاج إلى تدريب."
                      : "للبالغين الذين يتعلمون الإسبانية من مستوى A1 إلى C2: في كل وحدة تستمع إلى نص ومشهد حوار، تقرأ بصوت عالٍ وتسجّل قراءتك، ثم يقارن التطبيق كلماتك بالنص ويوضح لك ما يحتاج إلى تدريب.")
                     .font(.subheadline)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onPrimary)
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -356,7 +366,7 @@ struct TodayView: View {
                 ForEach(UnitStep.allCases, id: \.rawValue) { step in
                     HStack(spacing: 12) {
                         Text("\(step.rawValue + 1)")
-                            .font(.caption.bold()).foregroundStyle(.white)
+                            .font(.caption.bold()).foregroundStyle(Theme.onPrimary)
                             .frame(width: 24, height: 24)
                             .background(Theme.primary).clipShape(Circle())
                         Text(step.titleAR).font(.subheadline)
@@ -422,6 +432,12 @@ struct PathView: View {
                          ? "84 وحدة إنجليزية أصلية، 12 وحدة في كل مستوى، لكل وحدة هدف can-do وقواعد ونطق ومشهد حوار ومهام استماع وقراءة ومحادثة وكتابة ومراجعة متباعدة. تستطيع فتح أي وحدة، لكن التدرج بالترتيب يعطي أفضل نتيجة."
                          : "48 وحدة إسبانية أصلية، 8 وحدات في كل مستوى A1–C2، لكل وحدة هدف وقواعد ومفردات بمعنى عربي ومثال ونص مترجم الجمل وأسئلة محادثة ومشهد حوار من 6 أسطر على الأقل. الفجوة عن الإنجليزية (84 وحدة) معلنة، والتدرج بالترتيب يعطي أفضل نتيجة.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
+                    if store.selectedLanguage == .english,
+                       let lesson = LessonCatalog.marketLesson() {
+                        Text("المستوى A2 ← وحدة السوق التجريبية ← درس 5 دقائق")
+                            .font(.headline).foregroundStyle(Theme.primary)
+                        MarketPilotCard(lesson: lesson)
+                    }
                     ForEach(store.selectedLanguage.levels) { level in
                         levelSection(level)
                     }
@@ -493,7 +509,7 @@ struct PathView: View {
                     .fill(progress.isComplete ? Theme.primary : Theme.surfaceMuted)
                     .frame(width: 44, height: 44)
                 if progress.isComplete {
-                    Image(systemName: "checkmark").foregroundStyle(.white)
+                    Image(systemName: "checkmark").foregroundStyle(Theme.onPrimary)
                         .font(.headline)
                 } else {
                     Text("\(unit.order)").font(.headline).foregroundStyle(Theme.primary)
@@ -530,6 +546,7 @@ struct ProgressViewTab: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     LanguagePickerView()
+                    practiceCard
                     summaryCard
                     myWordsCard
                     levelsCard
@@ -574,6 +591,39 @@ struct ProgressViewTab: View {
                 Button("حسنًا", role: .cancel) { store.importMessage = nil }
             } message: {
                 Text(store.importMessage ?? "")
+            }
+        }
+    }
+
+    private var practiceCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader(title: "النطق والمحادثة",
+                              symbol: "waveform",
+                              subtitle: "انتقلا من التبويبات إلى هنا وداخل الدروس، دون حذف أي ميزة")
+                NavigationLink {
+                    PronunciationView()
+                } label: {
+                    SecondaryLinkLabel(title: "تمارين النطق", symbol: "waveform")
+                }
+                .buttonStyle(.plain)
+                NavigationLink {
+                    ConversationView()
+                } label: {
+                    SecondaryLinkLabel(title: "المحادثة",
+                                       symbol: "bubble.left.and.bubble.right.fill")
+                }
+                .buttonStyle(.plain)
+                if store.selectedLanguage == .english,
+                   let lesson = LessonCatalog.marketLesson() {
+                    NavigationLink {
+                        MarketLessonView(lesson: lesson)
+                    } label: {
+                        SecondaryLinkLabel(title: "درس السوق التجريبي A2",
+                                           symbol: "play.rectangle.fill")
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
     }
@@ -769,7 +819,7 @@ struct ProgressViewTab: View {
             HStack(alignment: .top, spacing: Theme.Space.inner) {
                 LogoTile(size: 44)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Read to Speak AI — الإصدار 1.4.0 (بناء 5)")
+                    Text("Read to Speak AI — الإصدار 1.5.0 (بناء 6)")
                         .font(.headline).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("تقدمك وتسجيلاتك تبقى على هاتفك. التعرف على الكلام يفضّل المعالجة على الجهاز متى توفرت، وعند فشلها يستخدم خدمة Apple. ثبّت التحديثات فوق النسخة الحالية دون حذفها حتى لا يضيع تقدمك.")

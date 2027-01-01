@@ -422,7 +422,7 @@ struct FlowWords: View {
         switch status {
         case .correct: return Theme.success
         case .near: return Theme.primary
-        case .substituted, .missing: return .white
+        case .substituted, .missing: return Theme.onPrimary
         }
     }
     private func background(_ status: WordStatus) -> Color {
