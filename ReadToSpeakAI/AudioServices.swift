@@ -13,7 +13,7 @@ import AVFoundation
 //    الميكروفون يعمل أصلًا.
 
 @MainActor
-final class AudioSessionCoordinator: ObservableObject {
+final class AudioSessionCoordinator: NSObject, ObservableObject {
     static let shared = AudioSessionCoordinator()
     @Published var isRecordingActive = false
     @Published var noticeAR: String? = nil
