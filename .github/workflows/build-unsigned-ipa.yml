@@ -11,11 +11,7 @@ permissions:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15-intel, macos-26-intel, macos-15, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -78,7 +74,7 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ReadToSpeakAI-v1.5.0-build6-unsigned-${{ matrix.os }}
+          name: ReadToSpeakAI-v1.5.0-build6-unsigned
           path: ReadToSpeakAI-v1.5.0-build6-unsigned.ipa
           if-no-files-found: error
 
